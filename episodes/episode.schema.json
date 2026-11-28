@@ -84,6 +84,7 @@
         "start": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
         "end": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
         "tone": {"$ref": "#/$defs/tone"}, "label": {"$ref": "#/$defs/short"},
+        "pending": {"$ref": "#/$defs/short"},
         "drop": {"type": "boolean"},
         "updates": {
           "type": "object", "minProperties": 1, "maxProperties": 3,

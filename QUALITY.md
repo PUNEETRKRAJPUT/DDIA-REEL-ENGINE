@@ -6,6 +6,8 @@ Both v1 episode specs render through `reel.py`. The tool validates each spec and
 
 The current review sampled exported animation states around commit, response loss, duplicate charge, replica application and quiz reveals. Review the complete videos on a phone and listen through the narration before publication. Word match counts measure recognition agreement with the authored script. They do not measure human-perceived cue timing, pronunciation or narration quality.
 
+The diagram motion review checks that the viewer can tell request from reply, that paths stay outside node cards, and that the lost reply stops before the caller. Arrival and loss labels should describe the state visible in that frame.
+
 ## v0.4 neural pilot (historical)
 
 The new draft uses cached local Kokoro narration (`am_michael`), larger database labels, a pale diagram stage, more visible event markers, state changes on event arrival, clean phrase cuts, and a complete sidecar package. On this M2 Mac, the v0.4 render measured 62.633 seconds, 1080 × 1920, 30 FPS, H.264/AAC, 14 phrase-timed caption spans, -18.18 LUFS and -2.86 dBTP. All eight automated media checks passed. The 13 software tests passed. The API cost report is $0. The exact output is in ignored `drafts/` and is not part of Git.

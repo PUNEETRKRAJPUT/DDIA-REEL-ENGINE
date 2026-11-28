@@ -41,7 +41,7 @@ Each render writes a package to `drafts/<episode-id>/`. It contains a 1080 × 19
 Start from either JSON in `episodes/` and use the [version 1 schema](episodes/episode.schema.json). Set a unique lowercase ID, title, objectives, assumptions, sources and claims. Each scene has a title, takeaway and beats. A beat joins its authored caption cues into a single narrated clip. Keep the caption breaks short and natural.
 
 - `cards` arranges two or three state or comparison cards.
-- `flow` arranges nodes in fixed slots and animates events between them. Event times are fractions of the narrated beat. `updates` replaces node snapshots at arrival. A dropped event stops short and can update the caller to show a timeout.
+- `flow` arranges nodes in fixed slots and animates events on separate request and reply paths. Event times are fractions of the narrated beat. The optional `pending` label describes the event in transit. Use `label` for its outcome. `updates` replaces node snapshots at arrival. A dropped event stops short and can update the caller to show a timeout.
 - `quiz` pairs a prediction beat with a reveal containing the same prompt and choices, a zero-based answer and an explanation. Use `hold` for prediction time.
 
 The runtime renders only the declared types and never executes spec content. `pilot.py` remains available for the legacy replication demo. Public Git files contain original materials and reference links. Keep the book, credentials, generated media, drafts and caches outside Git.

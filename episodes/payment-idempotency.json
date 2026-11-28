@@ -157,10 +157,11 @@
               {
                 "from": "bottom",
                 "to": "top",
-                "start": 0.52,
+                "start": 0.60,
                 "end": 0.94,
                 "tone": "error",
                 "label": "Response lost · checkout times out",
+                "pending": "Sending payment response",
                 "drop": true,
                 "updates": {
                   "top": {
@@ -214,6 +215,7 @@
                 "end": 0.68,
                 "tone": "error",
                 "label": "Fresh key creates payment B",
+                "pending": "Retry with a fresh key",
                 "updates": {
                   "bottom": {
                     "label": "Payment provider",
@@ -282,6 +284,7 @@
                 "end": 0.7,
                 "tone": "error",
                 "label": "Response lost",
+                "pending": "Sending payment response",
                 "drop": true,
                 "updates": {
                   "top": {
@@ -341,6 +344,7 @@
                 "end": 0.65,
                 "tone": "good",
                 "label": "Original payment result returned",
+                "pending": "Replaying the original result",
                 "updates": {
                   "top": {
                     "label": "Checkout service",

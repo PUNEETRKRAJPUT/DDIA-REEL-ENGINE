@@ -168,6 +168,7 @@
                 "end": 0.9,
                 "tone": "good",
                 "label": "Commit acknowledged",
+                "pending": "Sending commit acknowledgment",
                 "updates": {
                   "top": {
                     "label": "Order service",
@@ -226,6 +227,7 @@
                 "end": 0.68,
                 "tone": "warn",
                 "label": "Update received · replay pending",
+                "pending": "Shipping update to replica",
                 "updates": {
                   "right": {
                     "label": "Replica",
@@ -292,6 +294,7 @@
                 "end": 0.88,
                 "tone": "error",
                 "label": "Stale response",
+                "pending": "Replica sends address",
                 "updates": {
                   "top": {
                     "label": "Order service",
@@ -389,6 +392,7 @@
                 "end": 0.81,
                 "tone": "good",
                 "label": "Fresh response",
+                "pending": "Returning address",
                 "updates": {
                   "top": {
                     "label": "Order service",
@@ -447,6 +451,7 @@
                 "end": 0.64,
                 "tone": "good",
                 "label": "Replica applies position 42",
+                "pending": "Replaying position 42",
                 "updates": {
                   "right": {
                     "label": "Replica",
@@ -495,6 +500,7 @@
                 "end": 0.54,
                 "tone": "good",
                 "label": "Fresh response",
+                "pending": "Returning address",
                 "updates": {
                   "top": {
                     "label": "Order service",

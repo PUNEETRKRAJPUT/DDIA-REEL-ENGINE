@@ -1,9 +1,10 @@
 """Reusable visual components for portrait lessons."""
 
 import math
+from bisect import bisect_right
 from functools import lru_cache
 
-from PIL import Image
+from PIL import Image, ImageColor
 
 from canvas import Canvas, H, W, font, pt
 
@@ -36,16 +37,58 @@ def point_between(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def paths(start, end):
-    def edge(name, toward):
-        x, y, width, height = SLOTS[name]
-        if (name, toward) in (("left", "right"), ("right", "left")):
-            return (x + width if name == "left" else x, y + height / 2)
-        if name == "top":
-            offset = {"left": .27, "right": .73}.get(toward, .5)
-            return x + width * offset, y + height
-        return x + width / 2, y
-    return edge(start, end), edge(end, start)
+class Route:
+    def __init__(self, points):
+        # Rounded corners keep the arrowhead clear as it turns into a node.
+        self.points = [points[0]]
+        for before, corner, after in zip(points, points[1:], points[2:]):
+            entry = point_between(corner, before, 18 / math.dist(corner, before))
+            exit = point_between(corner, after, 18 / math.dist(corner, after))
+            for step in range(7):
+                t = step / 6
+                self.points.append(point_between(point_between(entry, corner, t),
+                                                 point_between(corner, exit, t), t))
+        self.points.append(points[-1])
+        self.lengths = [0]
+        for a, b in zip(self.points, self.points[1:]):
+            self.lengths.append(self.lengths[-1] + math.dist(a, b))
+
+    def position(self, fraction):
+        distance = min(1, max(0, fraction)) * self.lengths[-1]
+        index = min(len(self.points) - 2, bisect_right(self.lengths, distance) - 1)
+        offset = (distance - self.lengths[index]) / (self.lengths[index + 1] - self.lengths[index])
+        return point_between(self.points[index], self.points[index + 1], offset), index
+
+    def segment(self, start, end):
+        a, first = self.position(start)
+        b, last = self.position(end)
+        return [a, *self.points[first + 1:last + 1], b]
+
+
+@lru_cache(maxsize=12)
+def route(start, end):
+    if {start, end} == {"left", "right"}:
+        y = 685 if start == "left" else 717
+        a, b = (284, y), (370, y)
+        return Route([a, b] if start == "left" else [b, a])
+
+    lower = end if start == "top" else start
+    outgoing = start == "top"
+    if lower == "bottom":
+        x = 256 if outgoing else 400
+        points = [(x, 525), (x, 635)]
+    else:
+        top_x, lower_x = (245, 175) if lower == "left" else (411, 479)
+        outward = 15 if (outgoing == (lower == "right")) else -15
+        bend_y = 564 if outgoing else 596
+        points = [(top_x + outward, 525), (top_x + outward, bend_y),
+                  (lower_x + outward, bend_y), (lower_x + outward, 635)]
+    return Route(points if outgoing else points[::-1])
+
+
+def tint(foreground, background, amount):
+    return tuple(round(value) for value in point_between(ImageColor.getrgb(background),
+                                                          ImageColor.getrgb(foreground), amount))
 
 
 def flow_state(visual, position):
@@ -126,37 +169,81 @@ def scene_base(episode, scene):
 
 
 def routes(canvas, visual, nodes):
-    pairs = dict.fromkeys(tuple(sorted((event["from"], event["to"])))
-                          for event in visual.get("events", []))
-    for start, end in pairs:
-        a, b = paths(start, end)
-        canvas.line([a, b], LINE, 2)
+    for x in range(68, 594, 18):
+        for y in range(398, 775, 18):
+            canvas.circle(x, y, 1, "#22324A")
+    directions = dict.fromkeys((event["from"], event["to"]) for event in visual.get("events", []))
+    for start, end in directions:
+        track = route(start, end)
+        canvas.line(track.points, LINE, 2)
     for slot, node in nodes.items():
         canvas.node(node, SLOTS[slot])
+    for start, end in directions:
+        track = route(start, end)
+        for port in (track.points[0], track.points[-1]):
+            canvas.circle(*port, 5, LINE)
+            canvas.circle(*port, 2, MUTED)
 
 
-def packet(canvas, event, progress):
-    start, target = paths(event["from"], event["to"])
-    color = TONES[event["tone"]]
-    if event.get("drop"):
-        target = point_between(start, target, .58)
-    end = point_between(start, target, ease(progress))
-    canvas.line([start, end], color, 3)
-    if event.get("drop") and progress >= 1:
-        x, y = end
-        canvas.circle(x, y, 15, PANEL)
-        canvas.line([(x - 7, y - 7), (x + 7, y + 7)], color, 4)
-        canvas.line([(x - 7, y + 7), (x + 7, y - 7)], color, 4)
+def packet(canvas, event, progress, phase):
+    track = route(event["from"], event["to"])
+    dropped = event.get("drop", False)
+    lost = dropped and progress >= 1
+    color = TONES["info" if dropped and not lost else event["tone"]]
+    distance = (.53 if dropped else 1) * ease(progress)
+    x, y = track.position(distance)[0]
+    route_ahead = track.segment(0, .53 if lost else 1)
+    canvas.line(route_ahead, tint(color, PANEL, .36), 3)
+    if lost:
+        # A dashed connection beyond the break shows where the reply should have gone.
+        for offset in (0.63, .73, .83, .93):
+            canvas.line(track.segment(offset, offset + .045), tint(color, PANEL, .56), 2)
+    canvas.line(track.segment(0, distance), tint(color, PANEL, .65), 4)
+    canvas.circle(*track.points[0], 6, color)
+    if progress >= 1:
+        pulse = 1 - ease((phase - event["end"]) / .09)
+        if pulse > 0:
+            canvas.circle(x, y, 11 + (1 - pulse) * 10, tint(color, PANEL, .42 * pulse))
+    if lost:
+        canvas.circle(x, y, 13, PANEL)
+        canvas.line([(x - 6, y - 6), (x + 6, y + 6)], color, 4)
+        canvas.line([(x - 6, y + 6), (x + 6, y - 6)], color, 4)
+        return
+
+    # The moving head follows the local tangent and stays readable at phone size.
+    head_length = min(20, distance * track.lengths[-1])
+    back_distance = max(0, distance - head_length / track.lengths[-1])
+    bx, by = track.position(back_distance)[0]
+    length = math.hypot(x - bx, y - by)
+    if length < 1:
+        return
+    dx, dy = (x - bx) / length, (y - by) / length
+    width = head_length * .47
+    notch = head_length * .76
+    head = [(x, y), (x - dx * head_length - dy * width, y - dy * head_length + dx * width),
+            (x - dx * notch, y - dy * notch),
+            (x - dx * head_length + dy * width, y - dy * head_length - dx * width)]
+    canvas.d.polygon([(pt(px), pt(py)) for px, py in head], fill=color)
+
+
+def flow_status(canvas, visual, event, amount):
+    color = TONES[event["tone"]] if event else MUTED
+    if event is None:
+        status = "READY" if visual.get("events") else "STATE"
+        label = visual["signal"]
     else:
-        if progress >= 1:
-            x, y = target
-            length = math.dist(start, target)
-            ux, uy = (x - start[0]) / length, (y - start[1]) / length
-            canvas.line([(x - ux * 12 - uy * 7, y - uy * 12 + ux * 7), target,
-                         (x - ux * 12 + uy * 7, y - uy * 12 - ux * 7)], color, 3)
+        if amount < 1:
+            status = "IN TRANSIT"
+            label = event.get("pending", "Sending message" if event.get("drop") else event["label"])
+            if event.get("drop"):
+                color = TONES["info"]
         else:
-            canvas.circle(*end, 10, color)
-            canvas.circle(*end, 4, INK)
+            status = "DROPPED" if event.get("drop") else "DELIVERED"
+            label = event["label"]
+    canvas.rect(72, 781, 510, 50, BG, r=10)
+    canvas.rect(82, 791, 106, 29, tint(color, BG, .13), r=7)
+    canvas.fit(status, 91, 798, 89, 16, 14, color=color)
+    canvas.fit(label, 199, 793, 367, 22, 16, lines=2, color=INK)
 
 
 def draw_quiz(canvas, visual, phase):
@@ -202,11 +289,8 @@ class ScenePainter:
             canvas = ReelCanvas(self.background(ended).copy())
             _, event, amount = flow_state(visual, phase)
             if event:
-                packet(canvas, event, amount)
-            label = event["label"] if event else visual["signal"]
-            color = TONES[event["tone"]] if event else MUTED
-            canvas.rect(72, 786, 510, 42, BG, r=11)
-            canvas.fit(label, 85, 797, 477, 21, 16, color=color)
+                packet(canvas, event, amount, phase)
+            flow_status(canvas, visual, event, amount)
         else:
             canvas = ReelCanvas(self.base.copy())
             if visual["type"] == "cards":

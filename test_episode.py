@@ -6,7 +6,7 @@ from pathlib import Path
 
 from alignment import align
 from episode import EpisodeError, load_episode
-from motion import flow_state, preflight
+from motion import SLOTS, flow_state, preflight, route
 
 ROOT = Path(__file__).parent
 REPLICATION = ROOT / "episodes" / "replication-lag.json"
@@ -53,6 +53,23 @@ class EpisodeTests(unittest.TestCase):
         timed_out, _, _ = flow_state(visual, .95)
         self.assertEqual(timed_out["top"]["value"], "Timed out")
         self.assertEqual(timed_out["bottom"]["value"], "1 charge")
+
+    def test_bidirectional_routes_have_separate_ports_outside_cards(self):
+        for origin, destination in (("top", "left"), ("top", "right"),
+                                    ("top", "bottom"), ("left", "right")):
+            with self.subTest(origin=origin, destination=destination):
+                outbound = route(origin, destination)
+                inbound = route(destination, origin)
+                self.assertNotEqual(outbound.points[0], inbound.points[-1])
+                self.assertNotEqual(outbound.points[-1], inbound.points[0])
+                # The wide bottom card is an alternative to the split row.
+                slots = ("top", "bottom") if "bottom" in (origin, destination) else ("top", "left", "right")
+                for track in (outbound, inbound):
+                    for step in range(101):
+                        (x, y), _ = track.position(step / 100)
+                        for slot in slots:
+                            left, top, width, height = SLOTS[slot]
+                            self.assertFalse(left < x < left + width and top < y < top + height)
 
 
 class AlignmentTests(unittest.TestCase):
