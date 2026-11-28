@@ -11,6 +11,12 @@ __pycache__/
 *.mp4
 *.srt
 *.report.json
+*.qa.json
+*.thumbnail.png
+*.caption.txt
+*.sources.txt
+*.objectives.json
+*.cost.json
 drafts/
 output/
 private/

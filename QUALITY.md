@@ -1,12 +1,22 @@
 # Quality and release gates
 
+## v0.4 neural pilot
+
+The new draft uses cached local Kokoro narration (`am_michael`), larger database labels, a pale diagram stage, more visible event markers, six-frame transitions, and a complete sidecar package. On this M2 Mac, the v0.4 render measured 62.633 seconds, 1080 × 1920, 30 FPS, H.264/AAC, 14 phrase-timed caption spans, -18.18 LUFS and -2.86 dBTP. All eight automated media checks passed. The 12 software tests passed. The API cost report is $0. The exact output is in ignored `drafts/` and is not part of Git.
+
+The contact sheet was inspected at phone-like scale. Main headings, address values and the prediction choice are readable; small detail labels and footer remain modest. A local Whisper base.en transcript recognized the full technical story, including asynchronous replication, primary/replica routing and versions 41/42. ASR is a useful intelligibility check, not proof of natural delivery or precise pronunciation. The voice was not independently auditioned. Some movement is limited to one event marker and short transitions, so the reel is a stronger draft, not yet a professional creative release. The QA report therefore leaves publication attestations false.
+
+Before release, listen through the entire video for technical pronunciation, accent, pacing and artifacts; inspect the full-motion video on a phone; verify subtitle timing by eye and ear; and check each claim against its cited source. Pass/fail metadata alone cannot approve publication.
+
 ## v0.3 pilot
 
 Original replication-lag lesson, with illustrative versions 41 and 42, a prediction question, timeout/fallback trade-off and single-event packet animation. Versions are schematic ordered positions, not real PostgreSQL LSNs. Assumes one primary, asynchronous replication, no failover or conflicting updates, and reads on the same replication history.
 
 Reference review: DDIA second edition Chapter 6, Synchronous Versus Asynchronous Replication and Reading your own writes. Public technical documentation: https://www.postgresql.org/docs/current/warm-standby.html. No protected source text is stored in this repository.
 
-Observed local results: 10 unit tests passed, all eight automated media checks passed on the corrected export (65.733 seconds, 1080x1920, 30 fps, H.264/AAC, 14 caption spans, -18.72 LUFS, -2.29 dBTP). The first v0.3 export failed the peak check and was corrected by attenuating and re-encoding the audio; the renderer's normalization target was also lowered for future runs. The exact corrected export is kept outside the public repository.
+Historical results: 10 unit tests passed, all eight automated media checks passed on the corrected export (65.733 seconds, 1080x1920, 30 fps, H.264/AAC, 14 caption spans, -18.72 LUFS, -2.29 dBTP). The first v0.3 export failed the peak check and was corrected by attenuating and re-encoding the audio; the renderer's normalization target was also lowered for future runs. The exact corrected export is kept outside the public repository.
+
+Reproduced on this Mac from checked-out source: 10 original unit tests passed. A fresh eSpeak render measured 65.733 seconds, 14 captions, -18.43 LUFS and -2.88 dBTP, with all eight automated media checks passing. This is a new render, not a byte-for-byte comparison with the historical corrected file.
 
     python -m unittest -v
     python pilot.py --output drafts/replication-lag.mp4
