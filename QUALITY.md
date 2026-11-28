@@ -1,6 +1,12 @@
 # Quality and release gates
 
-## v0.4 neural pilot
+## Declarative engine
+
+Both v1 episode specs render through `reel.py`. The tool validates each spec and its visual states before synthesis. It aligns the internal caption breaks against local speech recognition of the normalized AAC soundtrack and derives the first cue of each beat from the audio assembly clock. One frame timeline drives the burned captions and SRT. The media gate checks the finished package, including a full decode and subtitle reading speed.
+
+The current review sampled exported animation states around commit, response loss, duplicate charge, replica application and quiz reveals. Review the complete videos on a phone and listen through the narration before publication. Word match counts measure recognition agreement with the authored script. They do not measure human-perceived cue timing, pronunciation or narration quality.
+
+## v0.4 neural pilot (historical)
 
 The new draft uses cached local Kokoro narration (`am_michael`), larger database labels, a pale diagram stage, more visible event markers, state changes on event arrival, clean phrase cuts, and a complete sidecar package. On this M2 Mac, the v0.4 render measured 62.633 seconds, 1080 × 1920, 30 FPS, H.264/AAC, 14 phrase-timed caption spans, -18.18 LUFS and -2.86 dBTP. All eight automated media checks passed. The 13 software tests passed. The API cost report is $0. The exact output is in ignored `drafts/` and is not part of Git.
 
@@ -22,7 +28,7 @@ Reproduced on this Mac from checked-out source: 10 original unit tests passed. A
     python pilot.py --output drafts/replication-lag.mp4
     python qa.py drafts/replication-lag.mp4 --output drafts/replication-lag.qa.json
 
-Media pass is not publication approval. Captions are phrase-timed, not word-aligned. Visual states were inspected, but continuous-motion quality, natural narration listening and audience learning outcomes still require validation. The offline placeholder voice is not acceptable for the final release. The code does not implement a general episode generator yet.
+The v0.3 render used phrase timing and the placeholder eSpeak voice. Its checks covered format and sampled visuals. It was a historical draft.
 
 ## Credit protection
 

@@ -1,0 +1,555 @@
+{
+  "version": 1,
+  "id": "replication-lag",
+  "number": 1,
+  "topic": "Replication lag",
+  "cover": "Saved.\nThen it vanished.",
+  "objectives": [
+    "Trace a committed write followed by a stale replica read.",
+    "Compare primary routing with waiting for a replica to apply a write."
+  ],
+  "prerequisites": [
+    "HTTP requests and responses",
+    "A basic model of primary and replica databases"
+  ],
+  "assumptions": [
+    "One healthy primary and an asynchronous readable replica on the same history.",
+    "No concurrent address change or failover. 41 and 42 are illustrative positions."
+  ],
+  "tradeoffs": [
+    "Route freshness-sensitive reads to the primary at the cost of primary load.",
+    "Waiting on replica replay can add latency. Use a deadline and a valid fallback."
+  ],
+  "sources": {
+    "postgres": {
+      "title": "PostgreSQL 19: Log-Shipping Standby Servers",
+      "url": "https://www.postgresql.org/docs/19/warm-standby.html#READ-YOUR-WRITES"
+    },
+    "mongo": {
+      "title": "MongoDB: Read Isolation, Consistency, and Recency",
+      "url": "https://www.mongodb.com/docs/manual/core/read-isolation-consistency-recency/"
+    }
+  },
+  "claims": {
+    "lag": {
+      "text": "After a primary commits, an asynchronous standby can still serve older data.",
+      "sources": [
+        "postgres"
+      ]
+    },
+    "route": {
+      "text": "In the depicted healthy primary scenario a new primary read sees the committed write. Reads on an unguarded standby may be stale.",
+      "sources": [
+        "postgres"
+      ]
+    },
+    "replay": {
+      "text": "Waiting for replay of a position obtained after the commit can establish read-your-writes on the same history.",
+      "sources": [
+        "postgres",
+        "mongo"
+      ]
+    }
+  },
+  "caption": "You saved your address. A refresh brings back the old one. Follow the requests and the replica replay, then decide which reads in your service need read-your-writes.\n\n#BackendEngineering #Databases #DistributedSystems",
+  "scenes": [
+    {
+      "label": "The symptom",
+      "title": "Saved.\nThen it vanished.",
+      "takeaway": "One order. Two different answers.",
+      "claims": [
+        "lag"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "You change your delivery address from Home to Office.",
+            "The app says it saved."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Address editor",
+                "value": "Office",
+                "detail": "Delivery address",
+                "tone": "info"
+              },
+              {
+                "label": "Save response",
+                "value": "Success",
+                "detail": "Change confirmed",
+                "tone": "good"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "You refresh the same order.",
+            "Home is back. Where did Office go?"
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Save response",
+                "value": "Office",
+                "detail": "What you just saved",
+                "tone": "good"
+              },
+              {
+                "label": "After refresh",
+                "value": "Home",
+                "detail": "What the app returned",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The commit",
+      "title": "Save succeeds\non the primary",
+      "takeaway": "The acknowledgment follows the commit.",
+      "claims": [
+        "lag"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The order service sends the change to the primary.",
+            "The primary commits Office and sends back success."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Saving Office",
+                "detail": "Delivery address",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.09,
+                "end": 0.43,
+                "tone": "info",
+                "label": "Write Office",
+                "updates": {
+                  "left": {
+                    "label": "Primary",
+                    "value": "Office",
+                    "detail": "Applied position 42",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.54,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Commit acknowledged",
+                "updates": {
+                  "top": {
+                    "label": "Order service",
+                    "value": "200 OK",
+                    "detail": "Address saved",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "signal": "Both nodes start at position 41"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The gap",
+      "title": "The replica is\nstill behind",
+      "takeaway": "Async replication lets the replica apply later.",
+      "claims": [
+        "lag"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The replica applies changes asynchronously.",
+            "It can receive the update later, or need time to replay it."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "200 OK",
+                "detail": "Address saved",
+                "tone": "good"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "right",
+                "start": 0.27,
+                "end": 0.68,
+                "tone": "warn",
+                "label": "Update received · replay pending",
+                "updates": {
+                  "right": {
+                    "label": "Replica",
+                    "value": "Home",
+                    "detail": "Received 42 · applied 41",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ],
+            "signal": "Replica has yet to apply position 42"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The stale read",
+      "title": "Refresh hits\nthe replica",
+      "takeaway": "A successful write can be followed by a stale read.",
+      "claims": [
+        "lag"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The refresh goes to the replica while it still has Home.",
+            "So the replica sends Home back."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Read address",
+                "detail": "GET /order",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.05,
+                "end": 0.44,
+                "tone": "info",
+                "label": "Read routed to replica"
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.55,
+                "end": 0.88,
+                "tone": "error",
+                "label": "Stale response",
+                "updates": {
+                  "top": {
+                    "label": "Order service",
+                    "value": "Home",
+                    "detail": "Stale response",
+                    "tone": "error"
+                  }
+                }
+              }
+            ],
+            "signal": "GET /order"
+          }
+        },
+        {
+          "cues": [
+            "The primary still has Office.",
+            "You are seeing an old copy of the same order."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Home",
+                "detail": "Stale response",
+                "tone": "error"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [],
+            "signal": "The primary still holds the saved address"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Option one",
+      "title": "Route the read\nto the primary",
+      "takeaway": "Use this for reads that must see the latest change.",
+      "claims": [
+        "route"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "For a confirmation that must see the change, read the primary.",
+            "That gives you Office and puts extra read load on the primary."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Read address",
+                "detail": "GET /order",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.06,
+                "end": 0.4,
+                "tone": "info",
+                "label": "Read routed to primary"
+              },
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.48,
+                "end": 0.81,
+                "tone": "good",
+                "label": "Fresh response",
+                "updates": {
+                  "top": {
+                    "label": "Order service",
+                    "value": "Office",
+                    "detail": "Fresh response",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "signal": "Freshness costs primary capacity"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Option two",
+      "title": "Wait for\nreplica replay",
+      "takeaway": "Use a deadline and route to a current node if needed.",
+      "claims": [
+        "replay"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Or keep a position from after the commit.",
+            "Wait until the replica has applied at least that position."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Wait for 42",
+                "detail": "Read requires position 42",
+                "tone": "warn"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Home",
+                "detail": "Applied position 41",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "right",
+                "start": 0.21,
+                "end": 0.64,
+                "tone": "good",
+                "label": "Replica applies position 42",
+                "updates": {
+                  "right": {
+                    "label": "Replica",
+                    "value": "Office",
+                    "detail": "Applied position 42",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "signal": "The caller requires position 42"
+          }
+        },
+        {
+          "cues": [
+            "Then the replica can serve the fresh read.",
+            "Waiting adds latency, so set a deadline and pick a fallback."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Order service",
+                "value": "Wait for 42",
+                "detail": "Read requires position 42",
+                "tone": "warn"
+              },
+              "left": {
+                "label": "Primary",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Replica",
+                "value": "Office",
+                "detail": "Applied position 42",
+                "tone": "good"
+              }
+            },
+            "events": [
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.19,
+                "end": 0.54,
+                "tone": "good",
+                "label": "Fresh response",
+                "updates": {
+                  "top": {
+                    "label": "Order service",
+                    "value": "Office",
+                    "detail": "Fresh response",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "signal": "Position 42 is now readable"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "Can you read\nit safely?",
+      "takeaway": "Read-your-writes means seeing your own updates.",
+      "claims": [
+        "replay"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Your write is at forty-two. The replica has applied forty-one.",
+            "Can it confirm your change right now?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Your write: 42    Replica: 41",
+            "choices": [
+              "Read the replica now",
+              "Wait or route to a current node"
+            ]
+          },
+          "hold": 2.0
+        },
+        {
+          "cues": [
+            "Wait for replay or route to a current node.",
+            "An analytics dashboard might be fine with that delay."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Your write: 42    Replica: 41",
+            "choices": [
+              "Read the replica now",
+              "Wait or route to a current node"
+            ],
+            "answer": 1,
+            "explanation": "41 is behind your write at 42."
+          }
+        }
+      ]
+    }
+  ]
+}

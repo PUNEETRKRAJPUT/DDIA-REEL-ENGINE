@@ -1,0 +1,2 @@
+-r requirements-voice.txt
+jsonschema==4.26.0

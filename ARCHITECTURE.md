@@ -1,25 +1,19 @@
 # Architecture and decisions
 
-## Current local pipeline
+## Episode data and rendering
 
-`pilot.py` contains the original, hand-authored replication-lag script, explicit scene states, reusable Pillow drawing primitives, an animated event marker, phrase-timed subtitles, and the 1080 × 1920 H.264/AAC render. Read responses and replica catch-up reveal their new state only after the animated event arrives. Phrase boundaries use clean cuts because blending text-heavy states produced ghosted words in the rendered video. The old `--audio-dir` path remains available.
+The shared entry point is `reel.py`. It runs the JSON Schema and semantic checks in `episode.py`, then checks text fit at each initial, in-flight and completed visual state. References link scenes to claims and claims to sources. These checks reject unknown properties, duplicate JSON keys, invalid node references, overlapping events, and an inconsistent quiz answer. Episode files provide text, cards and ordered state transitions as data.
 
-`voice.py` defines three replaceable local sources: eSpeak, a directory of externally produced WAVs, and Kokoro-82M through `kokoro-onnx`. Kokoro is selected explicitly with `--provider kokoro`. Its model and voice bundle live outside Git. Generated phrase WAVs are cached by spoken text, voice, speed, and model-file identity. A JSON pronunciation map changes the spoken input only; subtitles retain the original script. The provider performs no network request at runtime.
+`canvas.py` holds the Pillow drawing primitives and portrait dimensions extracted from the legacy pilot. `motion.py` composes a shared stage with state cards, animated message routes, dropped messages, and quiz choices. A packet arrival changes its destination state. A lost response stops visibly short of the caller. Scene changes use a clean cut and a short marker sweep, so adjacent captions never overlap visually. The quiz holds its answer until the prediction beat has passed. Both episodes go through the same entry point and component set. Scene layouts have fixed node slots and text regions to make rendering predictable.
 
-`qa.py` checks format, duration, decode, caption coverage and reading speed, and loudness. `pilot.py` writes a private package beside the MP4: SRT, thumbnail, Instagram caption, source links, learning objectives, quality report and $0 API cost report. The report deliberately leaves three qualitative review attestations false.
+## Narration and subtitles
 
-`budget.py` is an offline SQLite reservation ledger with $5 total and $1 per-reel pilot ceilings. It is not connected to a live API. Unknown outcomes remain charged. No key handling, request retry, pricing lookup, or paid batch execution exists yet.
+The renderer reuses the local, cached Kokoro provider in `voice.py`. Each beat becomes one 24 kHz mono clip to preserve phrasing. It concatenates those clips and authored pauses on the frame clock. FFmpeg normalizes and encodes the narration first. Local Whisper transcribes the decoded AAC track, and the video mux reuses those same AAC packets. `alignment.py` matches recognized words to the authored cues and gets each internal cue boundary from its token offset or from interpolation between nearby matching words. The pipeline fails if speech matches are too sparse or a boundary is out of order. The authored script supplies the displayed text. Burned captions and the SRT use one frame timeline.
 
-## Voice choice
+Kokoro model weights are [Apache 2.0](https://huggingface.co/hexgrad/Kokoro-82M) and the [ONNX wrapper](https://github.com/thewh1teagle/kokoro-onnx) is MIT. The current voice is `am_michael`. See the prior pilot history in QUALITY.md for the voice comparison.
 
-The target machine is an M2 MacBook Air with 16 GB RAM. Kokoro-82M via ONNX Runtime generated local male voice samples successfully. The provisional pilot uses `am_michael` because the model author rates it among the stronger English male presets; the Hindi male voices do not establish reliable Indian English pronunciation. Apple `Aman` was sampled but its output licensing for commercial publishing was not independently established. Perceptual voice quality and technical pronunciation still need listening review.
+## Export and budget
 
-Kokoro model and voice weights: Apache 2.0, per the [official model card](https://huggingface.co/hexgrad/Kokoro-82M). The [kokoro-onnx wrapper](https://github.com/thewh1teagle/kokoro-onnx) is MIT. Keep license notices and model provenance if distributing a packaged runtime.
+FFmpeg encodes H.264 and muxes the normalized AAC track. `qa.py` checks the final video and SRT for format, duration, decoding, continuity, caption reading speed and loudness. The renderer stages the package under the chosen output directory and moves its contents into place after the media gate passes. Reports record subtitle matching and separately track publication review.
 
-## Animation decision
-
-The Pillow renderer stays in place for the pilot. It gives deterministic state diagrams and can render fully offline. We evaluated Remotion as a future alternative for richer reusable motion. Its [free license covers individuals and teams of up to three](https://www.remotion.dev/docs/license/faq), but [it is source-available under a proprietary license](https://www.remotion.dev/docs/terms). A second renderer would add setup and parity work before the pilot is creatively validated. Revisit after a phone-screen review of the current reel.
-
-## Next architecture increment
-
-Move `LESSON` into a validated, data-only episode schema with scene types and state transitions. Build one additional episode to prove reuse, then add source/claim review records and local subtitle alignment beyond phrase boundaries. Future API integration must default off, estimate and reserve worst-case spend before a request, cache by request identity, cap output tokens, bound retries, and require explicit activation. Do not execute generated Python or JavaScript from episode data.
+`budget.py` remains the offline SQLite reservation ledger with the $5 total and $1 per-reel pilot ceilings. The new renderer has no paid API client. Model downloads are a setup step. Rendering and speech recognition run locally.

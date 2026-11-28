@@ -1,0 +1,490 @@
+{
+  "version": 1,
+  "id": "payment-idempotency",
+  "number": 2,
+  "topic": "Payment idempotency",
+  "cover": "One timeout.\nTwo charges.",
+  "objectives": [
+    "Explain how a payment can succeed when the client times out.",
+    "Identify the retry key, payload, concurrency and expiry rules needed to prevent a duplicate charge."
+  ],
+  "prerequisites": [
+    "HTTP timeouts and retry behavior",
+    "A basic payment request and response model"
+  ],
+  "assumptions": [
+    "Illustrative checkout and provider. The endpoint charges on each new valid operation.",
+    "Both illustrated charges complete. The first response is lost after the charge completes.",
+    "The provider offers idempotency for the illustrated operation within its retention window."
+  ],
+  "tradeoffs": [
+    "Persist one key per intended operation before sending. Reuse it with the same payload for retries.",
+    "Enforce uniqueness before side effects and make downstream calls idempotent across crashes.",
+    "Check provider retention and reconcile unknown outcomes after expiry. Fresh attempts can create duplicate charges."
+  ],
+  "sources": {
+    "keys": {
+      "title": "Stripe API v1: Idempotent requests",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    "errors": {
+      "title": "Stripe: Advanced error handling",
+      "url": "https://docs.stripe.com/error-low-level#network-errors"
+    },
+    "retries": {
+      "title": "AWS Builders’ Library: Making retries safe with idempotent APIs",
+      "url": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
+    }
+  },
+  "claims": {
+    "timeout": {
+      "text": "A client timeout can leave it unknown whether a remote operation completed.",
+      "sources": [
+        "errors"
+      ]
+    },
+    "duplicate": {
+      "text": "A retry with a new key can be treated as a new operation and repeat a side effect.",
+      "sources": [
+        "keys",
+        "retries"
+      ]
+    },
+    "reuse": {
+      "text": "Within the provider window, reuse the same key and parameters for the same intended operation.",
+      "sources": [
+        "keys",
+        "errors"
+      ]
+    },
+    "server": {
+      "text": "Scope the key to the caller and reject changes to the request payload. Coordinate the idempotency record and the side effect across concurrent attempts and failures, including downstream calls.",
+      "sources": [
+        "retries",
+        "keys"
+      ]
+    },
+    "expiry": {
+      "text": "Once the provider retry window expires, look up and reconcile the original outcome before retrying an unknown payment.",
+      "sources": [
+        "errors",
+        "keys"
+      ]
+    }
+  },
+  "caption": "A payment timeout leaves an unknown outcome. Trace how a fresh retry key can create a second charge, then replay the same operation safely. Where does your checkout persist its payment key?\n\n#BackendEngineering #Payments #Idempotency",
+  "scenes": [
+    {
+      "label": "The symptom",
+      "title": "One order.\nTwo charges.",
+      "takeaway": "A timeout leaves the payment outcome unknown.",
+      "claims": [
+        "timeout",
+        "duplicate"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A customer taps Pay once. Checkout times out.",
+            "The retry goes through. The customer sees two charges."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Checkout",
+                "value": "Order 784",
+                "detail": "One tap on Pay",
+                "tone": "info"
+              },
+              {
+                "label": "Payment history",
+                "value": "899 INR + 899 INR",
+                "detail": "Two completed charges",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The missing reply",
+      "title": "The money moved.\nThe reply didn’t.",
+      "takeaway": "The provider can finish even if the caller times out.",
+      "claims": [
+        "timeout"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The provider receives the request and charges the customer.",
+            "Then the response is lost on the way back."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Checkout service",
+                "value": "Pay 899 INR",
+                "detail": "Order 784",
+                "tone": "info"
+              },
+              "bottom": {
+                "label": "Payment provider",
+                "value": "0 charges",
+                "detail": "No payment yet",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "bottom",
+                "start": 0.07,
+                "end": 0.46,
+                "tone": "info",
+                "label": "Charge 899 INR",
+                "updates": {
+                  "bottom": {
+                    "label": "Payment provider",
+                    "value": "1 charge",
+                    "detail": "Payment A completed",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "bottom",
+                "to": "top",
+                "start": 0.52,
+                "end": 0.94,
+                "tone": "error",
+                "label": "Response lost · checkout times out",
+                "drop": true,
+                "updates": {
+                  "top": {
+                    "label": "Checkout service",
+                    "value": "Timed out",
+                    "detail": "Outcome unknown",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ],
+            "signal": "One payment request"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The duplicate",
+      "title": "New key,\nnew operation",
+      "takeaway": "The provider can treat a fresh key as a fresh charge.",
+      "claims": [
+        "duplicate"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Checkout retries with a new key.",
+            "The provider can treat that as a new payment and charge again."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Checkout service",
+                "value": "Retry 899 INR",
+                "detail": "Same order · new key",
+                "tone": "warn"
+              },
+              "bottom": {
+                "label": "Payment provider",
+                "value": "1 charge",
+                "detail": "Payment A completed",
+                "tone": "good"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "bottom",
+                "start": 0.16,
+                "end": 0.68,
+                "tone": "error",
+                "label": "Fresh key creates payment B",
+                "updates": {
+                  "bottom": {
+                    "label": "Payment provider",
+                    "value": "2 charges",
+                    "detail": "Payment A and B completed",
+                    "tone": "error"
+                  }
+                }
+              }
+            ],
+            "signal": "Payment A already exists"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The safe retry",
+      "title": "Same payment.\nSame key.",
+      "takeaway": "Reuse the original key and payload while the key is valid.",
+      "claims": [
+        "reuse"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Create and store one key for the intended payment before sending.",
+            "If the reply is lost, retry with the same key and payload."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Checkout service",
+                "value": "Pay 899 INR",
+                "detail": "Operation K1",
+                "tone": "info"
+              },
+              "bottom": {
+                "label": "Payment provider",
+                "value": "0 charges",
+                "detail": "No payment yet",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "bottom",
+                "start": 0.1,
+                "end": 0.43,
+                "tone": "info",
+                "label": "First request · key K1",
+                "updates": {
+                  "bottom": {
+                    "label": "Payment provider",
+                    "value": "1 charge",
+                    "detail": "Payment A completed",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "bottom",
+                "to": "top",
+                "start": 0.5,
+                "end": 0.7,
+                "tone": "error",
+                "label": "Response lost",
+                "drop": true,
+                "updates": {
+                  "top": {
+                    "label": "Checkout service",
+                    "value": "Timed out",
+                    "detail": "Outcome unknown",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "bottom",
+                "start": 0.75,
+                "end": 0.98,
+                "tone": "info",
+                "label": "Retry · same key and payload",
+                "updates": {
+                  "top": {
+                    "label": "Checkout service",
+                    "value": "Retry 899 INR",
+                    "detail": "Same order · same key",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "signal": "Operation K1 is stored before sending"
+          }
+        },
+        {
+          "cues": [
+            "The provider recognizes the completed operation.",
+            "It can return the same payment result without another charge."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Checkout service",
+                "value": "Retry 899 INR",
+                "detail": "Same order · same key",
+                "tone": "info"
+              },
+              "bottom": {
+                "label": "Payment provider",
+                "value": "1 charge",
+                "detail": "Payment A completed",
+                "tone": "good"
+              }
+            },
+            "events": [
+              {
+                "from": "bottom",
+                "to": "top",
+                "start": 0.25,
+                "end": 0.65,
+                "tone": "good",
+                "label": "Original payment result returned",
+                "updates": {
+                  "top": {
+                    "label": "Checkout service",
+                    "value": "Paid 899 INR",
+                    "detail": "Payment A confirmed",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "signal": "The provider finds the original payment"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The guarantee",
+      "title": "Claim the key\nbefore charging",
+      "takeaway": "Scope the key to the caller and reject a changed payload.",
+      "claims": [
+        "server"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "On the server, claim the key atomically before charging.",
+            "A concurrent retry should wait or receive a conflict."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "First request",
+                "value": "Claim the key",
+                "detail": "Atomic uniqueness check",
+                "tone": "info"
+              },
+              {
+                "label": "Concurrent retry",
+                "value": "Wait or conflict",
+                "detail": "The first request owns the operation",
+                "tone": "warn"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "If charging happens at another provider, pass a stable key there too.",
+            "Handle crashes before marking the payment complete."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Downstream request",
+                "value": "Pass a stable key",
+                "detail": "Retries reuse the provider operation",
+                "tone": "info"
+              },
+              {
+                "label": "After a crash",
+                "value": "Recover the result",
+                "detail": "Reconcile before starting another charge",
+                "tone": "good"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The expiry",
+      "title": "Keys have\na lifetime",
+      "takeaway": "Resolve the original payment before creating a replacement.",
+      "claims": [
+        "expiry"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Check the provider's retention window.",
+            "After expiry, look up the payment before trying again."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Inside the window",
+                "value": "Retry the same operation",
+                "detail": "Reuse the key and payload",
+                "tone": "good"
+              },
+              {
+                "label": "After expiry",
+                "value": "Reconcile first",
+                "detail": "Look up the original outcome",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "The retry\nis yours.",
+      "takeaway": "The key identifies one intended payment.",
+      "claims": [
+        "reuse"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Same order, same amount, and the first response timed out.",
+            "Which key do you send on the retry?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Same payment. The response timed out.",
+            "choices": [
+              "Generate a fresh key",
+              "Reuse the stored key and payload"
+            ]
+          },
+          "hold": 2.0
+        },
+        {
+          "cues": [
+            "Reuse the stored key with the same payload.",
+            "A new key can turn a network hiccup into a second charge."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Same payment. The response timed out.",
+            "choices": [
+              "Generate a fresh key",
+              "Reuse the stored key and payload"
+            ],
+            "answer": 1,
+            "explanation": "The provider can find the original payment."
+          }
+        }
+      ]
+    }
+  ]
+}
