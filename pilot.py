@@ -112,11 +112,21 @@ def layout(i,j):
     c.text('ORIGINAL EXAMPLE  /  DRAFT',48,1124,16,'muted',True)
     return c.im,arrows
 
-def frame(base,arrows,phase,progress):
-    c=Canvas(base.copy()); c.rect(48,166,558,4,'line',r=2); c.rect(48,166,max(1,558*progress),4,'blue',r=2)
+def frame(base,arrows,phase,progress,scene=None):
+    c=Canvas(base.copy())
+    # Delay the visible result until the event reaches its destination.
+    if phase < .9 and scene in ((3,1),(4,1)):
+        c.app('Read address','GET /order','blue')
+    if scene == (5,1):
+        if phase < .9: c.db(338,630,'REPLICA','Home','amber')
+        if phase < 1.8: c.app('Read address','GET /order','blue')
+        for x,y,xx,yy,col in arrows: c.arrow(x,y,xx,yy,col)
+    c.rect(48,166,558,4,'line',r=2); c.rect(48,166,max(1,558*progress),4,'blue',r=2)
     for x,y,xx,yy,col in arrows:
         # Each scene depicts one event, not a continuous stream of retries.
-        t=min(1.0,max(0.0,phase/0.9)); t=t*t*(3-2*t)
+        raw=(phase-(.9 if scene==(5,1) and y!=808 else 0))/.9
+        if raw<0: continue
+        t=min(1.0,max(0.0,raw)); t=t*t*(3-2*t)
         if col=='amber': t*=0.68  # pending transfer has not completed
         px=x+(xx-x)*t; py=y+(yy-y)*t
         c.circle(px,py,15,'white'); c.circle(px,py,11,col); c.circle(px,py,4,'white')
@@ -162,15 +172,11 @@ def render(out,voice='en-us',audio_dir=None,provider='espeak',model=None,voices=
         part=tmp/'video.mp4'; cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-i',str(audio),'-c:v','libx264','-preset','veryfast','-crf','20','-threads','4','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-af','loudnorm=I=-17:TP=-3:LRA=11','-movflags','+faststart','-shortest',str(part)]
         proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
         try:
-            previous=None
             for i,j,n,start in spans:
                 print(f'Render scene {i+1}/{len(LESSON)} phrase {j+1}',flush=True); base,arrows=layout(i,j)
                 for k in range(n):
-                    image=frame(base,arrows,k/FPS,(start+k)/total)
-                    if previous is not None and k<6:
-                        image=Image.blend(previous,image,(k+1)/6)
+                    image=frame(base,arrows,k/FPS,(start+k)/total,(i,j))
                     proc.stdin.write(image.tobytes())
-                    if k==n-1: previous=image
             proc.stdin.close()
             if proc.wait(): raise RuntimeError('Encoder failed')
         finally:

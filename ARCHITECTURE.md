@@ -2,7 +2,7 @@
 
 ## Current local pipeline
 
-`pilot.py` contains the original, hand-authored replication-lag script, explicit scene states, reusable Pillow drawing primitives, an animated event marker, phrase-timed subtitles, and the 1080 × 1920 H.264/AAC render. Its scene transition blends six frames across phrase boundaries. The old `--audio-dir` path remains available.
+`pilot.py` contains the original, hand-authored replication-lag script, explicit scene states, reusable Pillow drawing primitives, an animated event marker, phrase-timed subtitles, and the 1080 × 1920 H.264/AAC render. Read responses and replica catch-up reveal their new state only after the animated event arrives. Phrase boundaries use clean cuts because blending text-heavy states produced ghosted words in the rendered video. The old `--audio-dir` path remains available.
 
 `voice.py` defines three replaceable local sources: eSpeak, a directory of externally produced WAVs, and Kokoro-82M through `kokoro-onnx`. Kokoro is selected explicitly with `--provider kokoro`. Its model and voice bundle live outside Git. Generated phrase WAVs are cached by spoken text, voice, speed, and model-file identity. A JSON pronunciation map changes the spoken input only; subtitles retain the original script. The provider performs no network request at runtime.
 

@@ -2,7 +2,7 @@
 
 ## v0.4 neural pilot
 
-The new draft uses cached local Kokoro narration (`am_michael`), larger database labels, a pale diagram stage, more visible event markers, six-frame transitions, and a complete sidecar package. On this M2 Mac, the v0.4 render measured 62.633 seconds, 1080 × 1920, 30 FPS, H.264/AAC, 14 phrase-timed caption spans, -18.18 LUFS and -2.86 dBTP. All eight automated media checks passed. The 12 software tests passed. The API cost report is $0. The exact output is in ignored `drafts/` and is not part of Git.
+The new draft uses cached local Kokoro narration (`am_michael`), larger database labels, a pale diagram stage, more visible event markers, state changes on event arrival, clean phrase cuts, and a complete sidecar package. On this M2 Mac, the v0.4 render measured 62.633 seconds, 1080 × 1920, 30 FPS, H.264/AAC, 14 phrase-timed caption spans, -18.18 LUFS and -2.86 dBTP. All eight automated media checks passed. The 13 software tests passed. The API cost report is $0. The exact output is in ignored `drafts/` and is not part of Git.
 
 The contact sheet was inspected at phone-like scale. Main headings, address values and the prediction choice are readable; small detail labels and footer remain modest. A local Whisper base.en transcript recognized the full technical story, including asynchronous replication, primary/replica routing and versions 41/42. ASR is a useful intelligibility check, not proof of natural delivery or precise pronunciation. The voice was not independently auditioned. Some movement is limited to one event marker and short transitions, so the reel is a stronger draft, not yet a professional creative release. The QA report therefore leaves publication attestations false.
 
