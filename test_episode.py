@@ -5,8 +5,12 @@ import unittest
 from pathlib import Path
 
 from alignment import align
+from canvas import pt
 from episode import EpisodeError, load_episode, validate_episode
-from motion import SLOTS, cue_synced_visual, flow_state, preflight, route
+from motion import (
+    BG, MINT, SLOTS, STAGE_BOX, TONES, WAITING_DISTANCE, ScenePainter,
+    cue_synced_visual, flow_state, preflight, route,
+)
 
 ROOT = Path(__file__).parent
 PAYMENT = ROOT / "episodes" / "payment-idempotency.json"
@@ -63,6 +67,18 @@ class EpisodeTests(unittest.TestCase):
         waiting, _, _ = flow_state(timed, .69)
         self.assertEqual(waiting["right"]["value"], "Waiting")
         self.assertEqual(waiting["top"]["value"], "9")
+        releasing, event, _ = flow_state(timed, .74)
+        self.assertEqual(event["status"], "released")
+        self.assertEqual(releasing["right"]["value"], "Waiting")
+        released, event, _ = flow_state(timed, .78)
+        self.assertEqual(event["status"], "released")
+        self.assertEqual(released["right"]["value"], "Ready")
+        executing, event, amount = flow_state(timed, .82)
+        self.assertEqual(event["status"], "updated")
+        self.assertLess(amount, 1)
+        self.assertEqual(executing["right"]["value"], "Ready")
+        self.assertEqual(executing["top"]["value"], "9")
+        self.assertEqual(executing["top"]["detail"], "A released the row lock")
         self.assertEqual(flow_state(timed, 1)[0]["top"]["value"], "8")
         corrected["visual"]["events"][-1]["cue"] = 3
         with self.assertRaisesRegex(EpisodeError, "cue does not exist"):
@@ -71,6 +87,41 @@ class EpisodeTests(unittest.TestCase):
         code["visual"]["highlights"][0] = [4]
         with self.assertRaisesRegex(EpisodeError, "code highlights"):
             validate_episode(episode)
+
+    def test_waiting_packet_stays_short_of_the_database_during_release(self):
+        episode = load_episode(ROOT / "episodes" / "lost-update.json")
+        scene = episode["scenes"][3]
+        painter = ScenePainter(episode, scene, 1, [(0, .31), (.31, .70), (.70, 1)])
+        path = route("right", "top")
+        (x, y), _ = path.position(WAITING_DISTANCE)
+        color = tuple(bytes.fromhex(TONES["warn"][1:]))
+        marker = (pt(x - 6), pt(y - 6), pt(x + 6), pt(y + 6))
+        for phase in (.69, .74):
+            frame = painter.frame(phase, 2.0, .5, scene["beats"][1]["cues"][1], 1)
+            self.assertIn(color, {rgb for _, rgb in frame.crop(marker).getcolors(1000)})
+        frame = painter.frame(.78, 2.0, .5, scene["beats"][1]["cues"][2], 2)
+        self.assertNotIn(color, {rgb for _, rgb in frame.crop(marker).getcolors(1000)})
+
+    def test_stage_dissolve_preserves_the_new_caption(self):
+        episode = load_episode(ROOT / "episodes" / "lost-update.json")
+        scene = episode["scenes"][3]
+        code = ScenePainter(episode, scene, 0)
+        old_stage = code.frame(1, 1, .5, scene["beats"][0]["cues"][2], 2).crop(STAGE_BOX)
+        flow = ScenePainter(episode, scene, 1)
+        args = (0, 0, .5, scene["beats"][1]["cues"][0])
+        initial = flow.frame(*args, previous_stage=old_stage, transition_seconds=.24)
+        straight_cut = flow.frame(*args)
+        self.assertEqual(initial.crop(STAGE_BOX).tobytes(), old_stage.tobytes())
+        below_stage = (0, STAGE_BOX[3], initial.width, initial.height)
+        self.assertEqual(initial.crop(below_stage).tobytes(), straight_cut.crop(below_stage).tobytes())
+
+    def test_prediction_hides_the_answer_takeaway_until_reveal(self):
+        episode = load_episode(PAYMENT)
+        scene = episode["scenes"][-1]
+        for beat, color in enumerate((BG, MINT)):
+            painter = ScenePainter(episode, scene, beat)
+            frame = painter.frame(.5, 1, .5, scene["beats"][beat]["cues"][0])
+            self.assertEqual(frame.getpixel((pt(51), pt(900))), tuple(bytes.fromhex(color[1:])))
 
     def test_bidirectional_routes_have_separate_ports_outside_cards(self):
         for origin, destination in (("top", "left"), ("top", "right"),

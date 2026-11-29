@@ -17,6 +17,7 @@ import wave
 
 from alignment import align, transcribe
 from canvas import FPS, H, SR, W
+from design import MOTION
 from episode import EPISODES, load_episode, spec_digest
 from motion import STAGE_BOX, ScenePainter, preflight, thumbnail
 from qa import audit
@@ -128,14 +129,18 @@ def encode(episode, timeline, spans, audio, video):
             painter = ScenePainter(episode, scene, beat["index"], windows)
             timing_frames = (beat["end"] - beat["start"] if painter.visual["type"] == "quiz"
                              else beat["speech_frames"])
-            transition = (previous_stage if beat["index"] == 0 and painter.visual["type"] == previous_type
-                          and previous_type in ("flow", "cards") else None)
+            current_type = painter.visual["type"]
+            code_to_flow = previous_type == "code" and current_type == "flow"
+            same_layout_cut = (beat["index"] == 0 and current_type == previous_type
+                               and current_type in ("flow", "cards"))
+            transition = previous_stage if code_to_flow or same_layout_cut else None
+            blend_seconds = MOTION["code_to_flow_seconds" if code_to_flow else "scene_transition_seconds"]
             for frame in range(beat["start"], beat["end"]):
                 elapsed = frame - beat["start"]
                 phase = min(1, elapsed / max(1, timing_frames - 1))
                 cue_index = bisect_right(cue_ends, frame)
                 image = painter.frame(phase, elapsed / FPS, frame / (total - 1), spans[cue_index][2],
-                                      cue_index - first_cue, transition)
+                                      cue_index - first_cue, transition, blend_seconds)
                 proc.stdin.write(image.tobytes())
             previous_type = painter.visual["type"]
             previous_stage = image.crop(STAGE_BOX)

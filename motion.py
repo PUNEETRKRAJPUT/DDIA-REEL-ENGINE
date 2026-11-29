@@ -43,16 +43,7 @@ def point_between(a, b, t):
 
 class Route:
     def __init__(self, points):
-        # Rounded corners keep the arrowhead clear as it turns into a node.
-        self.points = [points[0]]
-        for before, corner, after in zip(points, points[1:], points[2:]):
-            entry = point_between(corner, before, 18 / math.dist(corner, before))
-            exit = point_between(corner, after, 18 / math.dist(corner, after))
-            for step in range(7):
-                t = step / 6
-                self.points.append(point_between(point_between(entry, corner, t),
-                                                 point_between(corner, exit, t), t))
-        self.points.append(points[-1])
+        self.points = points
         self.lengths = [0]
         for a, b in zip(self.points, self.points[1:]):
             self.lengths.append(self.lengths[-1] + math.dist(a, b))
@@ -84,9 +75,15 @@ def route(start, end):
     else:
         top_x, lower_x = (245, 175) if lower == "left" else (411, 479)
         outward = 15 if (outgoing == (lower == "right")) else -15
-        bend_y = 564 if outgoing else 596
-        points = [(top_x + outward, 525), (top_x + outward, bend_y),
-                  (lower_x + outward, bend_y), (lower_x + outward, 635)]
+        x1, x2 = top_x + outward, lower_x + outward
+        # Cubic curve with vertical tangents at its ports. Opposite directions
+        # have separate lanes, so both arrowheads and stopped packets stay legible.
+        points = []
+        for step in range(25):
+            t = step / 24
+            u = 1 - t
+            points.append((x1 + (x2 - x1) * ease(t),
+                           525 * u**3 + 3 * 574 * u**2 * t + 3 * 585 * u * t**2 + 635 * t**3))
     return Route(points if outgoing else points[::-1])
 
 
@@ -169,14 +166,15 @@ def masthead(canvas, episode, top=123):
                color=MUTED)
 
 
-def scene_base(episode, scene):
+def scene_base(episode, scene, show_takeaway=True):
     canvas = ReelCanvas()
     masthead(canvas, episode)
     canvas.fit(scene["label"].upper(), 49, 205, 540, 20, 16, color=MINT)
     canvas.fit(scene["title"], 47, 242, 565, 62, 46, lines=2)
     canvas.rect(*STAGE, PANEL, LINE, 25)
-    canvas.rect(49, 883, 4, 40, MINT, r=2)
-    canvas.fit(scene["takeaway"], 67, 882, 530, 24, 20, lines=2, color=MUTED)
+    if show_takeaway:
+        canvas.rect(49, 883, 4, 40, MINT, r=2)
+        canvas.fit(scene["takeaway"], 67, 882, 530, 24, 20, lines=2, color=MUTED)
     return canvas.im
 
 
@@ -208,14 +206,20 @@ def routes(canvas, visual, nodes, active=(), shown=None):
             canvas.circle(*port, 2, MUTED)
 
 
-def packet(canvas, event, progress, phase):
+WAITING_DISTANCE = .77
+
+
+def packet(canvas, event, progress, phase, *, resumed=False):
     track = route(event["from"], event["to"])
     dropped = event.get("drop", False)
     lost = dropped and progress >= 1
+    waiting = event.get("status") == "waiting"
     color = TONES["info" if dropped and not lost else event["tone"]]
-    distance = (.53 if dropped else 1) * ease(progress)
+    stop = .53 if dropped else WAITING_DISTANCE if waiting else 1
+    start = WAITING_DISTANCE if resumed else 0
+    distance = start + (stop - start) * ease(progress)
     x, y = track.position(distance)[0]
-    route_ahead = track.segment(0, .53 if lost else 1)
+    route_ahead = track.segment(0, stop if lost or waiting else 1)
     canvas.line(route_ahead, tint(color, PANEL, .36), 3)
     if lost:
         # A dashed connection beyond the break shows where the reply should have gone.
@@ -223,6 +227,12 @@ def packet(canvas, event, progress, phase):
             canvas.line(track.segment(offset, offset + .045), tint(color, PANEL, .56), 2)
     canvas.line(track.segment(0, distance), tint(color, PANEL, .65), 4)
     canvas.circle(*track.points[0], 6, color)
+    if waiting and progress >= 1:
+        canvas.circle(x, y, 12, tint(color, PANEL, .5))
+        canvas.circle(x, y, 9, PANEL)
+        for offset in (-3, 3):
+            canvas.line([(x + offset, y - 4), (x + offset, y + 4)], color, 2)
+        return
     if progress >= 1:
         pulse = 1 - ease((phase - event["end"]) / MOTION["state_pulse_phase"])
         if pulse > 0:
@@ -250,14 +260,15 @@ def packet(canvas, event, progress, phase):
     canvas.d.polygon([(pt(px), pt(py)) for px, py in head], fill=color)
 
 
-def flow_status(canvas, visual, event, amount):
+def flow_status(canvas, visual, event, amount, resumed=False):
     color = TONES[event["tone"]] if event else MUTED
     if event is None:
         status = "READY" if visual.get("events") else "STATE"
         label = visual["signal"]
     else:
         if amount < 1:
-            status = "IN TRANSIT"
+            status = "RELEASING" if event.get("status") == "released" else (
+                "EXECUTING" if resumed else "IN TRANSIT")
             label = event.get("pending", "Sending message" if event.get("drop") else event["label"])
             if event.get("drop"):
                 color = TONES["info"]
@@ -358,11 +369,12 @@ def focus_stage(canvas, scale):
 class ScenePainter:
     def __init__(self, episode, scene, beat_index, cue_windows=None):
         self.scene = scene
-        self.base = scene_base(episode, scene)
         self.beat = scene["beats"][beat_index]
         count = len(self.beat["cues"])
         windows = cue_windows if cue_windows is not None else [(i / count, (i + 1) / count) for i in range(count)]
         self.visual = cue_synced_visual(self.beat["visual"], windows)
+        prediction = self.visual["type"] == "quiz" and "answer" not in self.visual
+        self.base = scene_base(episode, scene, show_takeaway=not prediction)
         self.beat_index = beat_index
 
     @lru_cache(maxsize=24)
@@ -375,7 +387,8 @@ class ScenePainter:
             routes(canvas, self.visual, nodes, active, shown)
         return canvas.im
 
-    def frame(self, phase, seconds, progress, cue, cue_index=0, previous_stage=None):
+    def frame(self, phase, seconds, progress, cue, cue_index=0, previous_stage=None,
+              transition_seconds=MOTION["scene_transition_seconds"]):
         visual = self.visual
         if visual["type"] == "flow":
             events = visual.get("events", [])
@@ -384,15 +397,31 @@ class ScenePainter:
             active = (event["from"], event["to"]) if event else ()
             shown = progressive_slots(visual, phase)
             canvas = ReelCanvas(self.background(ended, active, shown).copy())
+            resumed = False
             if event:
-                packet(canvas, event, amount, phase)
+                status = event.get("status")
+                if status == "waiting" or (status == "released" and amount < 1):
+                    prior = events[:ended] if amount < 1 else events[:ended - 1]
+                    for pending in reversed(prior):
+                        if pending.get("status") != "waiting":
+                            break
+                        if (pending["from"], pending["to"]) != active:
+                            packet(canvas, pending, 1, phase)
+                if amount < 1:
+                    previous = events[ended - 1] if ended else {}
+                    if previous.get("status") == "released":
+                        previous = events[ended - 2] if ended >= 2 else {}
+                    resumed = (previous.get("status") == "waiting"
+                               and previous["from"] == event["from"] and previous["to"] == event["to"]
+                               and status not in ("waiting", "released") and not event.get("drop"))
+                packet(canvas, event, amount, phase, resumed=resumed)
                 age = (phase - event["end"]) / MOTION["state_pulse_phase"]
                 if 0 <= age < 1:
                     for slot in event.get("updates", {}):
                         if re.fullmatch(r"\d[\d.,]*", nodes[slot]["value"]):
                             canvas.node(nodes[slot], SLOTS[slot], True, 7 * (1 - ease(age)))
             flow_timeline(canvas, events, phase)
-            flow_status(canvas, visual, event, amount)
+            flow_status(canvas, visual, event, amount, resumed)
         else:
             canvas = ReelCanvas(self.base.copy())
             if visual["type"] == "cards":
@@ -404,8 +433,8 @@ class ScenePainter:
 
         if self.beat.get("focus") and seconds < MOTION["hook_focus_seconds"]:
             focus_stage(canvas, .95 + .05 * ease(seconds / MOTION["hook_focus_seconds"]))
-        if previous_stage is not None and seconds < MOTION["scene_transition_seconds"]:
-            part = ease(seconds / MOTION["scene_transition_seconds"])
+        if previous_stage is not None and seconds < transition_seconds:
+            part = ease(seconds / transition_seconds)
             canvas.im.paste(Image.blend(previous_stage, canvas.im.crop(STAGE_BOX), part), STAGE_BOX[:2])
         if self.beat_index == 0 and seconds < .22:
             # A short section-marker sweep marks a cut without overlapping text.

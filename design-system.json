@@ -30,6 +30,7 @@
   "motion": {
     "entry_seconds": 0.28,
     "scene_transition_seconds": 0.15,
+    "code_to_flow_seconds": 0.24,
     "hook_focus_seconds": 0.42,
     "state_pulse_phase": 0.09
   }

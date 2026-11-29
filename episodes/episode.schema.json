@@ -88,7 +88,7 @@
         "end": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
         "tone": {"$ref": "#/$defs/tone"}, "label": {"$ref": "#/$defs/short"},
         "pending": {"$ref": "#/$defs/short"},
-        "status": {"enum": ["updated", "waiting", "committed", "skipped"]},
+        "status": {"enum": ["updated", "waiting", "released", "committed", "skipped"]},
         "cue": {"type": "integer", "minimum": 0, "maximum": 3},
         "drop": {"type": "boolean"},
         "updates": {

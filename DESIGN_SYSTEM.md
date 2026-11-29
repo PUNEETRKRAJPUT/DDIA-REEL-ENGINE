@@ -14,11 +14,12 @@ The cover places the series mark and episode number above one curiosity-driven t
 
 Open on the production contradiction. Introduce entities in the order the explanation needs them and show a corrected execution before the trade-offs and quiz. Keep labels readable throughout transitions. Give the audience thinking time before the reveal.
 
-- A beat can request `focus` for a short stage push-in. Related scenes use short stage-only dissolves. Titles and captions cut on the frame clock.
-- Flow components support progressive node reveal, fixed directional tracks, active-entity emphasis, event timeline marks, arrival pulses and a short reveal on changed numeric values. Render updates on event completion. Use waiting, commit, update or skip status when relevant.
+- A beat can request `focus` for a short stage push-in. Related scenes use short stage-only dissolves. A code beat dissolves into a following flow over 0.24 seconds. Titles and captions cut on the frame clock.
+- Flow components support progressive node reveal, curved directional tracks, active-entity emphasis, event timeline marks, arrival pulses and a short reveal on changed numeric values. A waiting request stops short of its destination, and consecutive waits on different routes can remain visible together. Show lock release as a separate `released` event when it changes the visible state. A request resuming on the same route moves from the stopped position under an execution label. Apply state changes on event completion.
 - Use `cue` on every event in a speech-anchored beat. Zero-based cue indices select recognized narration intervals. Each event's `start` and `end` fractions then apply within that cue. Legacy unanchored events use whole-beat timing.
 - The `code` component displays inert source text. Per-cue `highlights` map narration cues to zero-based line numbers. Keep code short enough to read on a phone.
 - Use optional beat `emphasis` for a few spoken terms. Burned captions and the SRT share the same audio-derived frame boundaries. The progress rail stays below the subtitles.
+- The quiz prediction beat hides the scene takeaway until the answer appears.
 
 ## Narration and export
 

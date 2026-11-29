@@ -426,9 +426,34 @@
                 "status": "waiting"
               },
               {
+                "from": "left",
+                "to": "top",
+                "start": 0.02,
+                "end": 0.23,
+                "tone": "info",
+                "label": "A commits and releases the lock",
+                "pending": "Worker A commits its update",
+                "cue": 2,
+                "status": "released",
+                "updates": {
+                  "top": {
+                    "label": "Database",
+                    "value": "9",
+                    "detail": "A released the row lock",
+                    "tone": "good"
+                  },
+                  "right": {
+                    "label": "Worker B",
+                    "value": "Ready",
+                    "detail": "Row lock released",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
                 "from": "right",
                 "to": "top",
-                "start": 0.12,
+                "start": 0.38,
                 "end": 0.85,
                 "tone": "good",
                 "label": "B updates the row to 8",
@@ -446,7 +471,7 @@
                     "tone": "good"
                   }
                 },
-                "pending": "A commits; B can update",
+                "pending": "B subtracts one from 9",
                 "cue": 2,
                 "status": "updated"
               }

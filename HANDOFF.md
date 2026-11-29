@@ -1,5 +1,52 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## Production motion and live authoring result
+
+Pillow is the permanent renderer. Its split-node routes now curve into the ports. Waits stop short of the destination and retain a pause marker. Separate waiting routes remain visible during a deadlock. Lost Update shows Worker B waiting with stock at 9, Worker A committing and releasing the lock, then Worker B resuming the same route and updating stock to 8. SQL dissolves into the diagram over 0.24 seconds inside the stage. Caption timing and emphasis use the existing frame clock. Quiz takeaways appear on reveal so the prediction hold does not give away the answer. The HyperFrames prototype stays in the isolated local comparison workspace.
+
+**The approved live series stopped at its first stage.** GPT-5.4 mini returned a parseable MVCC script in 9.359 seconds. It had 99 spoken words against a minimum of 150 and would have needed at least 51 more. Independent source review supported the three statements about row versions, snapshot boundaries and vacuum eligibility. The narration also jumped from a lost-update hook to snapshot visibility without showing which versions two readers saw. The script received zero manual changes. Storyboard, live technical verification, and later lessons received zero paid requests. The live acceptance result is 0/1 at the script gate. [MVCC](https://www.postgresql.org/docs/19/mvcc-intro.html) · [Isolation](https://www.postgresql.org/docs/19/transaction-iso.html) · [Vacuum](https://www.postgresql.org/docs/19/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
+
+The single request used 1,100 input tokens, zero cached tokens and 906 output tokens. It settled at **$0.004902** at verified standard rates after reserving $0.309216. The pilot ledger now records $0.064589 in settled usage with zero unresolved reservations. There were zero retries. No further paid production is authorized by this run. The provider response, token receipt and aggregate report are in `drafts/transactions-live/`. [Model and pricing](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+All three lessons were completed locally using the independently reviewed, original offline scripts and storyboards in `fixtures/authoring/transactions/`. The current motion renders, captions, covers, sources and reports are in `drafts/transactions-live/offline/videos/`. Each compiled and validated on the first offline attempt with zero new script edits. All three use Heart at 0.98× and have identical AAC and SRT payloads to their source-reviewed rehearsal packages.
+
+| Offline episode | Runtime | Captions | Recognizer matches | Reviewed claims | Media checks | Render and audit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 006 MVCC | 63.50 s | 20 | 135/153 | 4 | 8/8 | 49.01 s |
+| 007 Write Skew | 68.20 s | 21 | 163/167 | 3 | 8/8 | 54.05 s |
+| 008 Deadlocks | 68.70 s | 21 | 162/165 | 5 | 8/8 | 54.18 s |
+
+Final render timings are wall-clock totals from concurrent local jobs. The fresh PostgreSQL 18.7 reproduction confirmed that the second read stayed at 500 under Repeatable Read and saw 550 at Read Committed, that two Repeatable Read commits violated the on-call rule while Serializable rejected one with `40001`, and that a confirmed `40P01` victim could retry the full transaction to restore both balances to 10. Contact sheets show the corresponding visual states and the separate quiz reveals. The MVCC transcript recognized “older row versions,” “Repeatable Read,” “Read Committed,” and “snapshot.” Its lower overall word match remains a listening-review item. Continuous listening and phone playback remain open. Publication is manual. [Isolation](https://www.postgresql.org/docs/19/transaction-iso.html) · [Deadlocks](https://www.postgresql.org/docs/19/explicit-locking.html#LOCKING-DEADLOCKS) · [Retry scope](https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html)
+
+The full Lost Update motion pilot is in `drafts/motion-production/lost-update/`, with the original Heart audio and SRT. It passed all eight media checks. All 54 tests and five existing episode layout validations passed.
+
+## Local rendering backend comparison
+
+**Keep the Pillow renderer for production.** HyperFrames ran locally and produced the smoother directional paths, a short SQL-to-diagram crossfade and a visible amber stop short of the database during the lock wait. The current renderer has larger database cards, stronger status labels and caption emphasis. The most useful change to carry forward is the blocked-route marker. The short trial favors a targeted motion improvement over maintaining a second production renderer.
+
+The A/B uses frames 1094–1592 from Lost Update's existing script and SRT. Both 16.633-second exports use the production Beyond / CRUD colors, Inter and JetBrains Mono, and the same AAC payload cut from the cached Heart 0.98× production soundtrack. Both decode fully at 1080 × 1920, 30 FPS and 499 video frames, with byte-identical five-cue SRTs. Browser checks passed on both sides of every subtitle boundary, including reverse seeks, local font loading and caption fit. Sampled frames and the seek assertions show A writing 9, B waiting while stock remains 9, and B writing 8 after A commits. Both storyboard presentations use the last completed card state during a request. The commit cue appears before those cards settle, so a distinct lock-release event would make that short interval clearer. [PostgreSQL Read Committed behavior](https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED)
+
+| Backend | Runs | Median wall time | Median peak process-tree RSS |
+| --- | ---: | ---: | ---: |
+| ReelEngine / Pillow | 3 | 5.22 s | 382 MiB |
+| HyperFrames 0.9.106 / two workers | 3 | 16.31 s | 1,999 MiB |
+| HyperFrames 0.9.106 / one worker | 2 | 28.28 s | 1,331 MiB |
+
+The three-run A/B alternated order on the M2 Mac with 16 GiB RAM, Node 24.17, installed Chrome 158 and FFmpeg 9.1. HyperFrames used software browser capture and H.264 at CRF 19. Pillow streamed RGB to libx264 with CRF 19 and four encoder threads. Timings include visual rendering and encoding and exclude shared audio prep and the identical final mux. RSS sums sampled resident memory across parent and child processes and may count shared pages more than once. In this setup, the two-worker browser renderer took 3.1× the wall time and 5.2× the sampled memory of Pillow. Hardware-accelerated capture, full-length scenes, cards, quizzes, and phone playback remain unmeasured.
+
+| Project inspected | Local production fit |
+| --- | --- |
+| [HyperFrames](https://github.com/heygen-com/hyperframes) at `e113bfd` | Apache-2.0. The skills document seekable HTML, SVG, CSS and animation. The engine runs a Chromium capture loop and FFmpeg on Node 22+. Tested with native arm64 Node and installed Chrome. |
+| [Remotion skills](https://github.com/remotion-dev/skills) at `a3f4098` | The skills contain frame-based interpolation, transitions, caption and render guidance. The React renderer supports local Chromium, with Node 16+ or Bun and macOS 15+ per the current docs. The skills checkout has no standalone license file. Remotion's separate source-available runtime license provides free eligibility for individuals and teams of up to three. [Setup](https://www.remotion.dev/docs/) · [License](https://www.remotion.dev/docs/terms) |
+| [Higgsfield Video Engineer](https://github.com/higgsfield-ai/higgsfield-video-engineer) at `082bfd7` | MIT. The skill drives a JSON scene and WGSL path tracer through Chrome WebGPU, using Metal on Mac. Setup checks Node 22.12+, installs two pinned JS packages with lifecycle hooks disabled, and offers optional Python asset tools. FFmpeg assembles video. Relevant to 3D shots and heavier than the two-dimensional database diagrams require. |
+| [Open Higgsfield Skills](https://github.com/mojomast/open-higgsfield-skills) at `5a1a2d4` | MIT skill pack with separate workflow and model terms. The director and Python client submit ComfyUI graphs, with independent FFmpeg assembly. The published draft and standard GPU tiers are 16 and 24 GB, against this Mac's 16 GiB of total unified memory. Model installations and Apple GPU feasibility remain untested. [Third-party licenses](https://github.com/mojomast/open-higgsfield-skills/blob/5a1a2d492540d349a2d84d413e4b71f88aa94519/THIRD_PARTY_LICENSES.md) |
+
+The isolated HyperFrames install reviewed the upstream Bun dependency and pinned Chrome scripts, then installed exact npm version 0.9.106 with lifecycle scripts disabled. The other installers were inspected where present. The render subprocess used a temporary home, scrubbed environment, blocked access to the Mac user's home and Keychain, telemetry opt-out, and loopback-only network access. Installed package files used about 110 MiB. No external generation service, model download, or account credentials were used.
+
+The backend prototype retained the existing episode JSON. A local exporter resolved validated beats, cue times and state events to frames before HTML saw them. The prototype implements the selected code/flow sequence and three slots. An optional production backend would need parity for the remaining primitives and layouts, plus pinned Chrome and browser regression checks. Canonical JSON, Heart, alignment and media QA can stay in Python. This benchmark does not justify that additional dependency.
+
+Outputs and reproducible prototype sources are local in `drafts/backend-comparison/`. Start with `side-by-side.mp4`, `comparison.png`, `performance.json`, `media-checks.json` and `browser-checks.json`. At the benchmark milestone, all 51 tests and all five production layout validations passed. API expenditure for the backend trial was $0.
+
 ## Structured transaction authoring
 
 Archived the original live 005 response as a regression fixture. It had 52 spoken words, six self-routes, overlapping handoffs and quiz reveals without a prediction beat. The previous prompt expressed these constraints as instructions and attempted narration and animation in one response. The new path in `authoring_v2.py` separates the script, storyboard and advisory verification, uses excerpts from the original episodes as examples, and compiles the renderer JSON locally. One logged correction pass may normalize whitespace or split a caption at word boundaries. The gate rejects bad evidence, shallow narration, invalid routes or state preconditions, and invalid quizzes. Independent review remains required.
@@ -16,7 +63,7 @@ All 51 tests and five existing production layouts passed. All three fixture rehe
 
 Wall time includes technical review, the first render and the pronunciation iteration. Each package in `drafts/transactions-rehearsal/videos/` passed 8/8 media checks and includes a contact sheet, source review and speech report. A second decode recovered the targeted technical terms. Exact matching counts numeric formatting and homophones as differences. Sampled frames were inspected. Continuous listening and phone playback remain open. This fixture rehearsal measures the pipeline, and the live experiment will measure provider generation and editorial effort.
 
-The staged live policy `transactions-006-008` uses `gpt-5.4-mini-2026-03-17` and a $3 incremental cap above the current $0.059687 ledger balance. Nine maximum reservations total $2.817504, or $0.939168 per episode. It permits one dispatch per stage. Live provider acceptance, first-attempt generation quality and actual cost for this run await explicit owner approval. No live request was made during preparation.
+The staged live policy `transactions-006-008` used `gpt-5.4-mini-2026-03-17` and a $3 incremental cap above the $0.059687 baseline. Nine maximum reservations totaled $2.817504, or $0.939168 per episode. It permitted one dispatch per stage. The approved attempt and early stop are recorded above.
 
 ## Beyond / CRUD hybrid production
 

@@ -117,9 +117,14 @@ def validate_flow(visual, where, cue_count):
         raise EpisodeError(f"{where}: use cue anchors on every event or none")
     last_end = (0, 0)
     for event in events:
+        updates = event.get("updates", {})
         if (event["from"] not in slots or event["to"] not in slots
-                or event["from"] == event["to"] or not set(event.get("updates", {})) <= slots):
+                or event["from"] == event["to"] or not set(updates) <= slots):
             raise EpisodeError(f"{where}: invalid event nodes")
+        if event.get("status") == "waiting" and (event.get("drop") or set(updates) - {event["from"]}):
+            raise EpisodeError(f"{where}: waiting can only update the requesting node")
+        if event.get("status") == "released" and (event.get("drop") or not updates):
+            raise EpisodeError(f"{where}: lock release must show a resulting state")
         cue = event.get("cue", 0)
         if cue >= cue_count:
             raise EpisodeError(f"{where}: event cue does not exist")
