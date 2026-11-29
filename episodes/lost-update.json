@@ -1,0 +1,494 @@
+{
+  "version": 1,
+  "id": "lost-update",
+  "number": 3,
+  "topic": "Lost updates",
+  "cover": "Two orders.\nOne missing update.",
+  "objectives": [
+    "Trace a lost update caused by a read-modify-write race.",
+    "Explain why an atomic SQL decrement preserves both changes in PostgreSQL.",
+    "Recognize when a conditional update or locking is needed."
+  ],
+  "prerequisites": [
+    "Basic SQL SELECT and UPDATE",
+    "Concurrent HTTP requests"
+  ],
+  "assumptions": [
+    "PostgreSQL Read Committed, one existing inventory row, initial stock 10, both operations target that row.",
+    "Both orders are valid. No other writers, rollbacks or retries occur in this illustration.",
+    "The vulnerable code reads a value and later writes an absolute value computed from that stale read."
+  ],
+  "tradeoffs": [
+    "A single SQL update avoids this stale application-side calculation but concurrent writers still contend on the same row.",
+    "Use a conditional update for a stock limit; inspect the affected-row count.",
+    "Multi-row invariants may require appropriate locking, serializable transactions and retries."
+  ],
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/current/transaction-iso.html"
+    },
+    "locks": {
+      "title": "PostgreSQL: Explicit Locking",
+      "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+    },
+    "update": {
+      "title": "PostgreSQL: UPDATE",
+      "url": "https://www.postgresql.org/docs/current/sql-update.html"
+    }
+  },
+  "claims": {
+    "race": {
+      "text": "At Read Committed, separate reads can both observe the same committed value. Later absolute assignments can overwrite one another, losing a logical change.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "atomic": {
+      "text": "For an existing row, a relative UPDATE such as stock = stock - 1 at Read Committed waits for concurrent updating transactions and uses the updated row version if it still matches.",
+      "sources": [
+        "isolation",
+        "update"
+      ]
+    },
+    "guard": {
+      "text": "A conditional UPDATE can guard the decrement using stock > 0; checking the affected-row count distinguishes a successful decrement from no matching row.",
+      "sources": [
+        "isolation",
+        "update"
+      ]
+    },
+    "limits": {
+      "text": "Concurrent writers to a row may block. More complex invariants may require row locks or serializable transactions with retry handling.",
+      "sources": [
+        "isolation",
+        "locks"
+      ]
+    }
+  },
+  "caption": "Both orders succeeded. Why did stock fall by only one? Trace a lost update, then compare a stale application-side calculation with an atomic SQL decrement. Example assumes PostgreSQL Read Committed. #BackendEngineering #PostgreSQL #Concurrency",
+  "scenes": [
+    {
+      "label": "The symptom",
+      "title": "Two orders.\nOne missing update.",
+      "takeaway": "Two successful orders should remove two units.",
+      "claims": [
+        "race"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Your product has ten units in stock.",
+            "Two customers place an order at the same time."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Starting stock",
+                "value": "10",
+                "detail": "One inventory row",
+                "tone": "info"
+              },
+              {
+                "label": "Orders",
+                "value": "2",
+                "detail": "Both must reserve one unit",
+                "tone": "neutral"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Both requests succeed, but your database says nine.",
+            "One stock decrement has disappeared."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Expected stock",
+                "value": "8",
+                "detail": "Two successful decrements",
+                "tone": "good"
+              },
+              {
+                "label": "Actual stock",
+                "value": "9",
+                "detail": "Only one decrement visible",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The race",
+      "title": "Both workers\nread ten",
+      "takeaway": "Reading and later writing are separate operations.",
+      "claims": [
+        "race"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Worker A reads ten. Worker B reads ten as well.",
+            "Each calculates nine in application memory."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Database",
+                "value": "10",
+                "detail": "One product row",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Worker A",
+                "value": "Waiting",
+                "detail": "Read stock",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Worker B",
+                "value": "Waiting",
+                "detail": "Read stock",
+                "tone": "info"
+              }
+            },
+            "signal": "Both reads occur before either write",
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.08,
+                "end": 0.38,
+                "tone": "info",
+                "label": "Read result: 10",
+                "updates": {
+                  "left": {
+                    "label": "Worker A",
+                    "value": "9",
+                    "detail": "Computed from 10",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.48,
+                "end": 0.88,
+                "tone": "info",
+                "label": "Read result: 10",
+                "updates": {
+                  "right": {
+                    "label": "Worker B",
+                    "value": "9",
+                    "detail": "Computed from 10",
+                    "tone": "info"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The overwrite",
+      "title": "Two writes.\nSame value.",
+      "takeaway": "A transaction alone does not fix this stale calculation.",
+      "claims": [
+        "race"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Worker A writes nine and commits.",
+            "Worker B also writes nine using its old calculation."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Database",
+                "value": "10",
+                "detail": "One product row",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Worker A",
+                "value": "Write 9",
+                "detail": "Computed from 10",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Worker B",
+                "value": "Write 9",
+                "detail": "Computed from 10",
+                "tone": "info"
+              }
+            },
+            "signal": "Absolute updates from stale reads",
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.09,
+                "end": 0.4,
+                "tone": "good",
+                "label": "A commits 9",
+                "updates": {
+                  "top": {
+                    "label": "Database",
+                    "value": "9",
+                    "detail": "One product row",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.52,
+                "end": 0.9,
+                "tone": "error",
+                "label": "B commits 9",
+                "updates": {
+                  "top": {
+                    "label": "Database",
+                    "value": "9",
+                    "detail": "One product row",
+                    "tone": "error"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Both changes were accepted. One logical decrement was lost.",
+            "This concurrency bug is called a lost update."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Required result",
+                "value": "8",
+                "detail": "Two orders",
+                "tone": "good"
+              },
+              {
+                "label": "Stored result",
+                "value": "9",
+                "detail": "Lost update",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The fix",
+      "title": "Calculate it\ninside SQL",
+      "takeaway": "Let the database apply each change to the current row.",
+      "claims": [
+        "atomic"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Instead of sending nine, send an atomic decrement.",
+            "Set stock equal to stock minus one, in SQL."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Unsafe",
+                "value": "SET stock = 9",
+                "detail": "Value computed by application",
+                "tone": "error"
+              },
+              {
+                "label": "Safer here",
+                "value": "SET stock = stock - 1",
+                "detail": "Relative update in SQL",
+                "tone": "good"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "The first update leaves nine. The second waits if needed.",
+            "It then decrements the current row to eight."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Database",
+                "value": "10",
+                "detail": "One product row",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Worker A",
+                "value": "Decrement 1",
+                "detail": "Relative update",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Worker B",
+                "value": "Decrement 1",
+                "detail": "Relative update",
+                "tone": "info"
+              }
+            },
+            "signal": "Read Committed · one inventory row",
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.1,
+                "end": 0.4,
+                "tone": "good",
+                "label": "Apply decrement A",
+                "updates": {
+                  "top": {
+                    "label": "Database",
+                    "value": "9",
+                    "detail": "One product row",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.53,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Apply decrement B",
+                "updates": {
+                  "top": {
+                    "label": "Database",
+                    "value": "8",
+                    "detail": "One product row",
+                    "tone": "good"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The trade-off",
+      "title": "Protect the\nstock limit",
+      "takeaway": "For this row, a conditional update can enforce the limit.",
+      "claims": [
+        "guard",
+        "limits"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Add a condition: stock must be greater than zero.",
+            "Check if the update affected a row before confirming the order."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "SQL condition",
+                "value": "WHERE stock > 0",
+                "detail": "Check the row's current stock",
+                "tone": "info"
+              },
+              {
+                "label": "Zero rows updated",
+                "value": "No reservation",
+                "detail": "Do not confirm the order",
+                "tone": "warn"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Writers still compete for the same row.",
+            "Multi-row business rules need a stronger concurrency design."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "One row",
+                "value": "Atomic update",
+                "detail": "Avoid stale calculations",
+                "tone": "good"
+              },
+              {
+                "label": "Multiple rows",
+                "value": "Locking or serializable",
+                "detail": "Plan for conflicts and retries",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "Which update\nwould you ship?",
+      "takeaway": "Avoid stale read-modify-write for this single-row counter.",
+      "claims": [
+        "atomic"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Both workers must decrement stock by one.",
+            "Which approach preserves both changes in this example?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both workers decrement stock by one.",
+            "choices": [
+              "Write the previously calculated value",
+              "Decrement stock inside SQL"
+            ]
+          },
+          "hold": 2
+        },
+        {
+          "cues": [
+            "Decrement inside SQL. The database uses the updated row.",
+            "That is why the final stock is eight, not nine."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both workers decrement stock by one.",
+            "choices": [
+              "Write the previously calculated value",
+              "Decrement stock inside SQL"
+            ],
+            "answer": 1,
+            "explanation": "Each decrement applies to the current row."
+          }
+        }
+      ]
+    }
+  ]
+}
