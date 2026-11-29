@@ -1,0 +1,175 @@
+{
+  "topic": "PostgreSQL MVCC",
+  "cover": "One row.\nTwo prices.",
+  "caption": "The same row can return two different prices without a stale replica. Trace PostgreSQL snapshots through Repeatable Read and Read Committed. #PostgreSQL #MVCC #BackendEngineering",
+  "objectives": [
+    "Explain why an older committed row version is visible.",
+    "Compare snapshot lifetime in Repeatable Read and Read Committed."
+  ],
+  "assumptions": [
+    "PostgreSQL on one primary, plain SELECT statements, one price row and a reader with no writes."
+  ],
+  "tradeoffs": [
+    "Use stable snapshots for a consistent set of reads. Long-running snapshots may delay old tuple cleanup."
+  ],
+  "prerequisites": [
+    "A transaction groups SQL statements.",
+    "A commit makes changes available to later snapshots."
+  ],
+  "claims": [
+    {
+      "id": "versions",
+      "statement": "One database row can have an older version visible to one snapshot and a newer version visible to another.",
+      "evidence": [
+        {
+          "source": "mvcc",
+          "quote": "PostgreSQL maintains multiple row versions and uses snapshots to determine which versions a query can see."
+        }
+      ]
+    },
+    {
+      "id": "stable",
+      "statement": "In PostgreSQL Repeatable Read, the reader keeps the snapshot established by its first query, so a concurrent committed price update need not appear in its second plain read.",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "A PostgreSQL Repeatable Read snapshot begins with the first non-transaction-control statement. Plain Read Committed queries take a new snapshot when each statement starts."
+        }
+      ]
+    },
+    {
+      "id": "fresh",
+      "statement": "Read Committed uses a statement snapshot. A plain query starting after the price update commits can see the new price.",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "A PostgreSQL Repeatable Read snapshot begins with the first non-transaction-control statement. Plain Read Committed queries take a new snapshot when each statement starts."
+        }
+      ]
+    },
+    {
+      "id": "cleanup",
+      "statement": "An old snapshot can keep an older row version relevant and delay when vacuum can remove it.",
+      "evidence": [
+        {
+          "source": "vacuum",
+          "quote": "An old row version can be removed only when it is no longer potentially visible to any transaction."
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "role": "hook",
+      "title": "One row.\nTwo prices.",
+      "takeaway": "Two snapshots can see different versions.",
+      "claims": [
+        "versions"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A price changes to five hundred fifty.",
+            "Your next query still reads five hundred.",
+            "Both answers came from the same Postgres primary."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "setup",
+      "title": "Freeze the\nreader's view",
+      "takeaway": "The first query fixes the Repeatable Read snapshot.",
+      "claims": [
+        "stable"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The reader opens a Repeatable Read transaction.",
+            "Its first query sees a price of five hundred.",
+            "That first query establishes its snapshot."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "mechanism",
+      "title": "Commit a\nnew version",
+      "takeaway": "The committed update does not replace the reader's snapshot.",
+      "claims": [
+        "versions",
+        "stable"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A second session updates the price and commits.",
+            "The row now has a newer committed version.",
+            "The original snapshot still sees five hundred.",
+            "That is multiversion concurrency control."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "solution",
+      "title": "Read Committed\nrefreshes the view",
+      "takeaway": "The next statement can see a later commit.",
+      "claims": [
+        "fresh"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Run the same sequence under Read Committed.",
+            "The commit still lands between the two reads.",
+            "A fresh snapshot now shows five hundred fifty."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "tradeoff",
+      "title": "Keep the view\nonly as needed",
+      "takeaway": "Choose the snapshot lifetime your work needs.",
+      "claims": [
+        "stable",
+        "cleanup"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A stable view helps a report span several queries.",
+            "An old snapshot can keep older row versions around.",
+            "Finish the transaction when the report is done."
+          ],
+          "hold": 0.15
+        }
+      ]
+    }
+  ],
+  "quiz": {
+    "question": "What does the original reader see next?",
+    "choices": [
+      "500",
+      "550"
+    ],
+    "answer": 0,
+    "explanation": "Its Repeatable Read snapshot can still see 500.",
+    "claim": "stable",
+    "question_cues": [
+      "The first reader is still in Repeatable Read.",
+      "The other session committed five hundred fifty. What does it see?"
+    ],
+    "answer_cues": [
+      "It still sees five hundred.",
+      "A later transaction can see the committed price."
+    ],
+    "hold": 3
+  }
+}

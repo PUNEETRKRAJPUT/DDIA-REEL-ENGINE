@@ -1,0 +1,1 @@
+A safe transaction retry repeats the complete transaction including the logic that selects its SQL and values. Contention can cause a retry to fail again.

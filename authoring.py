@@ -26,7 +26,7 @@ def read_json(path):
     return strict_json(read_text(path, maximum=262_144))
 
 
-def next_lesson(roadmap, episodes_dir=EPISODES):
+def next_lesson(roadmap, episodes_dir=EPISODES, selected=None):
     covered = {}
     numbers = set()
     for path in sorted(episodes_dir.glob("*.json")):
@@ -38,15 +38,20 @@ def next_lesson(roadmap, episodes_dir=EPISODES):
             raise AuthoringError(f"Episode filename, ID or number conflicts: {path.name}")
         covered[slug] = episode
         numbers.add(number)
+    number = max(numbers, default=0)
     for row in roadmap:
         if row["id"] not in covered:
+            number += 1
+            if selected and row["id"] != selected:
+                continue
             objective = row.get("objective", row["topic"])
             if not isinstance(objective, str) or not objective.strip():
                 raise AuthoringError("The selected curriculum objective is empty")
-            number = max(numbers, default=0) + 1
             if number > 999:
                 raise AuthoringError("Episode number range is exhausted")
             return {**row, "objective": objective, "number": number}
+    if selected:
+        raise AuthoringError("The requested objective is missing or already has a production episode")
     raise AuthoringError("Every objective on the selected roadmap has an episode")
 
 

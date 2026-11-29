@@ -1,0 +1,1 @@
+On a serialization failure, retry the full transaction and its decision logic rather than resending only the last SQL statement.

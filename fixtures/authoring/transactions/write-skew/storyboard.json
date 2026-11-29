@@ -1,0 +1,266 @@
+{
+  "beats": [
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "BEFORE",
+          "value": "2 on call",
+          "detail": "Both eligible to leave",
+          "tone": "info"
+        },
+        {
+          "label": "AFTER",
+          "value": "0 on call",
+          "detail": "The roster rule is broken",
+          "tone": "error"
+        }
+      ]
+    },
+    {
+      "type": "flow",
+      "signal": "Both checks run before either writer commits",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "ROSTER",
+            "value": "2 on call",
+            "detail": "Need at least one",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "left",
+          "card": {
+            "label": "NILA",
+            "value": "Checking",
+            "detail": "Will change her own row",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "RAVI",
+            "value": "Checking",
+            "detail": "Will change his own row",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "top",
+          "destination": "left",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "Nila sees 2",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "left",
+              "before": "Checking",
+              "value": "Saw 2",
+              "detail": "Snapshot count",
+              "tone": "info"
+            }
+          ]
+        },
+        {
+          "origin": "top",
+          "destination": "right",
+          "cue": 2,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "Ravi sees 2",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "right",
+              "before": "Checking",
+              "value": "Saw 2",
+              "detail": "Snapshot count",
+              "tone": "info"
+            }
+          ]
+        }
+      ],
+      "progressive": true
+    },
+    {
+      "type": "flow",
+      "signal": "Both absolute decisions use their earlier count",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "ROSTER",
+            "value": "2 on call",
+            "detail": "Need at least one",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "left",
+          "card": {
+            "label": "NILA",
+            "value": "Saw 2",
+            "detail": "Own row",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "RAVI",
+            "value": "Saw 2",
+            "detail": "Own row",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "left",
+          "destination": "top",
+          "cue": 0,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "good",
+          "outcome": "committed",
+          "label": "Nila goes off call",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "2 on call",
+              "value": "1 on call",
+              "detail": "Nila is off call",
+              "tone": "warn"
+            }
+          ]
+        },
+        {
+          "origin": "right",
+          "destination": "top",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "error",
+          "outcome": "committed",
+          "label": "Ravi goes off call",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "1 on call",
+              "value": "0 on call",
+              "detail": "Rule violated",
+              "tone": "error"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "flow",
+      "signal": "Both transactions use Serializable",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "ROSTER",
+            "value": "2 on call",
+            "detail": "Need at least one",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "left",
+          "card": {
+            "label": "NILA",
+            "value": "Checking",
+            "detail": "Will change her own row",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "RAVI",
+            "value": "Checking",
+            "detail": "Will change his own row",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "left",
+          "destination": "top",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "good",
+          "outcome": "committed",
+          "label": "One change commits",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "2 on call",
+              "value": "1 on call",
+              "detail": "Coverage preserved",
+              "tone": "good"
+            }
+          ]
+        },
+        {
+          "origin": "top",
+          "destination": "right",
+          "cue": 2,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "error",
+          "outcome": "delivered",
+          "label": "Competing transaction aborts",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "right",
+              "before": "Checking",
+              "value": "Aborted",
+              "detail": "SQLSTATE 40001",
+              "tone": "error"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "RETRY",
+          "value": "Read again",
+          "detail": "A fresh transaction",
+          "tone": "info"
+        },
+        {
+          "label": "RULE",
+          "value": "Stay on call",
+          "detail": "Only one person is left",
+          "tone": "good"
+        }
+      ]
+    }
+  ]
+}

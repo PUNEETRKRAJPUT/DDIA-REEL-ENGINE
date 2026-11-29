@@ -1,0 +1,1 @@
+Row-level locks serialize conflicting writers to the same row. Two writes to distinct rows need not contend on those row locks.

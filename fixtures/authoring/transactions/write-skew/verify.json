@@ -1,0 +1,39 @@
+{
+  "claims": [
+    {
+      "id": "skew",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "In PostgreSQL, Repeatable Read can allow serialization anomalies. Serializable rejects a transaction if its read and write dependencies form a history no serial execution could produce."
+        },
+        {
+          "source": "locking",
+          "quote": "Row-level locks serialize conflicting writers to the same row. Two writes to distinct rows need not contend on those row locks."
+        }
+      ]
+    },
+    {
+      "id": "serializable",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "In PostgreSQL, Repeatable Read can allow serialization anomalies. Serializable rejects a transaction if its read and write dependencies form a history no serial execution could produce."
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "retry",
+          "quote": "On a serialization failure, retry the full transaction and its decision logic rather than resending only the last SQL statement."
+        }
+      ]
+    }
+  ],
+  "issues": []
+}

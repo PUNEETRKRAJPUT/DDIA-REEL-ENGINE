@@ -1,5 +1,23 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## Structured transaction authoring
+
+Archived the original live 005 response as a regression fixture. It had 52 spoken words, six self-routes, overlapping handoffs and quiz reveals without a prediction beat. The previous prompt expressed these constraints as instructions and attempted narration and animation in one response. The new path in `authoring_v2.py` separates the script, storyboard and advisory verification, uses excerpts from the original episodes as examples, and compiles the renderer JSON locally. One logged correction pass may normalize whitespace or split a caption at word boundaries. The gate rejects bad evidence, shallow narration, invalid routes or state preconditions, and invalid quizzes. Independent review remains required.
+
+Prepared original offline drafts for 006 MVCC, 007 Write Skew and 008 Deadlocks. The PostgreSQL 18.7 reproduction observed 500 → 500 at Repeatable Read versus 500 → 550 at Read Committed, two disjoint commits violating the on-call rule at Repeatable Read, one `40001` abort at Serializable, and one `40P01` deadlock victim. A full retry restored both test balances to 10. The fixture review records link exact compiled specs to PostgreSQL documentation and those observed outcomes. [Snapshot and isolation semantics](https://www.postgresql.org/docs/19/transaction-iso.html) · [Deadlocks](https://www.postgresql.org/docs/19/explicit-locking.html#LOCKING-DEADLOCKS) · [Retry scope](https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html)
+
+All 51 tests and five existing production layouts passed. All three fixture rehearsals passed schema and layout on their first attempt. After inspecting the exported audio, revised six cues to speak “Postgres” and spell out the MVCC prices clearly. The tracked fixtures reproduce the final reviewed drafts. All exports use Heart at 0.98× and the unchanged Beyond / CRUD renderer.
+
+| Offline draft | Runtime | Captions | Exact recognizer words | Cues edited | Final render | Rehearsal wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 006 MVCC | 63.50 s | 20 | 135/153 | 4 | 45.53 s | 307.73 s |
+| 007 Write Skew | 68.20 s | 21 | 163/167 | 1 | 46.57 s | 307.34 s |
+| 008 Deadlocks | 68.70 s | 21 | 162/165 | 1 | 46.37 s | 305.18 s |
+
+Wall time includes technical review, the first render and the pronunciation iteration. Each package in `drafts/transactions-rehearsal/videos/` passed 8/8 media checks and includes a contact sheet, source review and speech report. A second decode recovered the targeted technical terms. Exact matching counts numeric formatting and homophones as differences. Sampled frames were inspected. Continuous listening and phone playback remain open. This fixture rehearsal measures the pipeline, and the live experiment will measure provider generation and editorial effort.
+
+The staged live policy `transactions-006-008` uses `gpt-5.4-mini-2026-03-17` and a $3 incremental cap above the current $0.059687 ledger balance. Nine maximum reservations total $2.817504, or $0.939168 per episode. It permits one dispatch per stage. Live provider acceptance, first-attempt generation quality and actual cost for this run await explicit owner approval. No live request was made during preparation.
+
 ## Beyond / CRUD hybrid production
 
 Kokoro Heart is the default through `production-voice.json`, with the approved 0.98× rate, a 0.16-second beat gap, and local pronunciation overrides. The renderer reads the same profile for individual renders, local batches and authoring exports. `design-system.json` and [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) define the new palette, licensed Inter and JetBrains Mono type roles, illustrated covers, portrait safe regions and pacing. The shared renderer gained progressive nodes, event-timed state changes, stage focus and short transitions, cue-anchored paths, SQL line highlighting, caption emphasis and event timeline marks.

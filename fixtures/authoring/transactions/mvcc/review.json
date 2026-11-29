@@ -1,0 +1,15 @@
+{
+  "mode": "fixture",
+  "decision": "approved",
+  "reviewer": "Codex independent source and PostgreSQL 18.7 behavior review",
+  "spec_sha256": "226798473737a7bd3902e8e97e64b42aa95b4709f9e5681c7569858f16ca7f0d",
+  "evidence_sha256": "2ceaec82c2e88dbcaea1695a863e064c1f8016d49ba1edf9398fac58d3c5bc6a",
+  "critique_sha256": "51b5a0d99020eb2e318daa962d306f31de31c8c7f6d60aa2984376b7a3b4fb60",
+  "claim_notes": {
+    "versions": "PostgreSQL MVCC introduction establishes snapshot visibility. Local reads of one PostgreSQL 18.7 table returned 500 from the old snapshot and 550 from a later one.",
+    "stable": "The reader's first SELECT established the Repeatable Read snapshot. The two reads returned 500 even though the writer committed 550 between them. The sample reader had no writes.",
+    "fresh": "The Read Committed replay returned 500 then 550 for two statements in one transaction. Both runs began at 500 and used the same intervening update.",
+    "cleanup": "The PostgreSQL routine vacuuming reference confirms old versions must remain while potentially visible. The demo observes visibility and makes no physical cleanup timing claim."
+  },
+  "example_animation_and_quiz": "Checked the snapshot is created by the reader's first query, the writer commits before the next read, Repeatable Read sees 500, and the alternate Read Committed sequence sees 550. The quiz correctly answers 500 for the original snapshot."
+}

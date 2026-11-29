@@ -1,0 +1,1 @@
+Database rollback cancels database changes made in the open transaction; independently issued external effects are outside that transaction.

@@ -1,0 +1,1 @@
+PostgreSQL uses SQLSTATE 40P01 for deadlock_detected, distinct from SQLSTATE 40001 for serialization_failure.

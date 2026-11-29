@@ -1,0 +1,1 @@
+A PostgreSQL Repeatable Read snapshot begins with the first non-transaction-control statement. Plain Read Committed queries take a new snapshot when each statement starts.

@@ -1,0 +1,208 @@
+{
+  "beats": [
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "NEW PRICE",
+          "value": "550",
+          "detail": "Another session committed",
+          "tone": "good"
+        },
+        {
+          "label": "SAME READER",
+          "value": "500",
+          "detail": "Still inside its transaction",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "type": "flow",
+      "signal": "The reader starts with an empty result",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "PRICE ROW",
+            "value": "500",
+            "detail": "Starting price",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "bottom",
+          "card": {
+            "label": "READER",
+            "value": "First query",
+            "detail": "Repeatable Read",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "top",
+          "destination": "bottom",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "Reader sees 500",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "bottom",
+              "before": "First query",
+              "value": "Saw 500",
+              "detail": "Snapshot established",
+              "tone": "info"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "flow",
+      "signal": "One version is still visible to the old snapshot",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "PRICE ROW",
+            "value": "500",
+            "detail": "Starting price",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "left",
+          "card": {
+            "label": "READER",
+            "value": "Saw 500",
+            "detail": "Snapshot established",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "WRITER",
+            "value": "Update price",
+            "detail": "Different transaction",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "right",
+          "destination": "top",
+          "cue": 0,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "good",
+          "outcome": "committed",
+          "label": "New price commits",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "500",
+              "value": "500 → 550",
+              "detail": "New version committed",
+              "tone": "good"
+            }
+          ]
+        },
+        {
+          "origin": "top",
+          "destination": "left",
+          "cue": 2,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "Old snapshot still sees 500",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "left",
+              "before": "Saw 500",
+              "value": "Still 500",
+              "detail": "Original snapshot",
+              "tone": "warn"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "flow",
+      "signal": "The second query starts after the commit",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "PRICE ROW",
+            "value": "550",
+            "detail": "New version committed",
+            "tone": "good"
+          }
+        },
+        {
+          "slot": "bottom",
+          "card": {
+            "label": "READER",
+            "value": "Saw 500",
+            "detail": "Read Committed",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "top",
+          "destination": "bottom",
+          "cue": 2,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "good",
+          "outcome": "delivered",
+          "label": "New statement sees 550",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "bottom",
+              "before": "Saw 500",
+              "value": "Now 550",
+              "detail": "Fresh statement snapshot",
+              "tone": "good"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "REPORT",
+          "value": "Stable view",
+          "detail": "Repeatable Read",
+          "tone": "info"
+        },
+        {
+          "label": "CLEANUP",
+          "value": "Old version",
+          "detail": "Kept while a snapshot needs it",
+          "tone": "warn"
+        }
+      ]
+    }
+  ]
+}

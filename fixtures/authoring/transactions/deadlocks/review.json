@@ -1,0 +1,16 @@
+{
+  "mode": "fixture",
+  "decision": "approved",
+  "reviewer": "Codex independent source and PostgreSQL 18.7 behavior review",
+  "spec_sha256": "4954083030fc7a6c3cb4b576626269b96a722bba5a5d66ac6c0269b8b87d4d00",
+  "evidence_sha256": "556c49306321f99b4500cd0778cade9450cb00bf4a90383db3a64e6dc44ef854",
+  "critique_sha256": "fa67c5030ceb3bf35a2e9edf4a8b6ef64226a2335e4697a9919a10482dc688fe",
+  "claim_notes": {
+    "cycle": "The two-session run observed a lock wait after A's second update. B's opposite request closed the cycle. PostgreSQL aborted one transaction, which released its lock.",
+    "code": "The PostgreSQL SQLSTATE table and local results confirm 40P01. The chosen victim is not a design guarantee. The storyboard explicitly supposes B, while the reproduced run aborted A.",
+    "order": "The locks reference explains consistent acquisition order. In this two-row example both sessions acquire 7 before 8, so the follower cannot hold 8 while waiting on 7.",
+    "fresh": "The retry reused the full transfer in a new transaction, including both row updates, and restored quantities to 10 and 10. This advice applies to a confirmed database abort.",
+    "effects": "The transaction scope covers its database writes. An email or provider payment is outside that rollback and requires its own handling."
+  },
+  "example_animation_and_quiz": "Checked lock ownership, both wait edges, abort before release, illustrative victim attribution and the ordered retry. The quiz distinguishes a full retry from resending the last UPDATE or COMMIT."
+}

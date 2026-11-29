@@ -188,12 +188,12 @@ class BudgetedClient:
     def __init__(self, ledger, pricing, transport):
         self.ledger, self.pricing, self.transport = ledger, pricing, transport
 
-    def request(self, reel_id, stage, messages):
+    def request(self, reel_id, stage, messages, *, output_format=None, once=None):
         self.pricing.check()
         payload = {
             "model": self.pricing.model, "store": False, "service_tier": "default",
             "max_output_tokens": self.pricing.max_output_tokens, "input": messages,
-            "truncation": "disabled", "text": {"format": {"type": "json_object"}},
+            "truncation": "disabled", "text": {"format": output_format or {"type": "json_object"}},
         }
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         if len(body) > MAX_REQUEST_BYTES:
@@ -201,7 +201,9 @@ class BudgetedClient:
         request_identity = {"reel": reel_id, "stage": stage, "request": payload}
         if self.pricing.project_id is not None:
             request_identity["project"] = self.pricing.project_id
-        logical_id = spec_digest(request_identity)
+        digest = spec_digest(request_identity)
+        logical_id = spec_digest({"project": self.pricing.project_id, "experiment": once,
+                                  "reel": reel_id, "stage": stage}) if once else digest
         for attempt in range(self.pricing.max_attempts):
             request_id = f"{logical_id}-{attempt + 1}"
             previous = self.ledger.result(request_id)
@@ -209,6 +211,8 @@ class BudgetedClient:
                 kind, response, actual = previous
                 if kind == "not_sent":
                     continue
+                if once and response.get("_reelengine_digest") != digest:
+                    raise BudgetError("This experiment stage already ran with different inputs")
                 return response_document(response), {"request_id": request_id, "cache_hit": True,
                                                      "usage": response["usage"],
                                                      "usage_upper_microdollars": actual}
@@ -218,6 +222,8 @@ class BudgetedClient:
                 response = self.transport.send(stage, body, request_id)
                 latency = round(monotonic() - started, 3)
                 actual = trustworthy_cost(response, self.pricing)
+                if once:
+                    response = {**response, "_reelengine_digest": digest}
                 self.ledger.settle(request_id, actual, response=response)
             except NotSent:
                 self.ledger.settle(request_id, 0, not_sent=True)

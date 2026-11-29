@@ -1,0 +1,1 @@
+In PostgreSQL, Repeatable Read can allow serialization anomalies. Serializable rejects a transaction if its read and write dependencies form a history no serial execution could produce.

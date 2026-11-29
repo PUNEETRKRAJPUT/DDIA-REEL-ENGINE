@@ -1,0 +1,63 @@
+{
+  "claims": [
+    {
+      "id": "cycle",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        },
+        {
+          "source": "codes",
+          "quote": "PostgreSQL uses SQLSTATE 40P01 for deadlock_detected, distinct from SQLSTATE 40001 for serialization_failure."
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        }
+      ]
+    },
+    {
+      "id": "fresh",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "retry",
+          "quote": "A safe transaction retry repeats the complete transaction including the logic that selects its SQL and values. Contention can cause a retry to fail again."
+        },
+        {
+          "source": "codes",
+          "quote": "PostgreSQL uses SQLSTATE 40P01 for deadlock_detected, distinct from SQLSTATE 40001 for serialization_failure."
+        }
+      ]
+    },
+    {
+      "id": "effects",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "atomic",
+          "quote": "Database rollback cancels database changes made in the open transaction; independently issued external effects are outside that transaction."
+        }
+      ]
+    }
+  ],
+  "issues": []
+}

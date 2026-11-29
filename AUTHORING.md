@@ -2,6 +2,34 @@
 
 `author.py plan` selects the first roadmap objective without a production spec in `episodes/`. An approved production spec can be added there separately. The authoring workspace holds candidate files, evidence review and costs. A fixture run keeps the roadmap unchanged and produces a draft video.
 
+## Structured transaction rehearsal
+
+The structured path uses three separate responses for `script`, `storyboard` and `verify`. The first writes dialogue and a quiz against the pinned source notes. The second maps the accepted script to existing renderer components. Working Lost Update and Transaction Concurrency excerpts demonstrate hooks, explanatory narration and state transitions in the prompts. OpenAI's documented strict schema subset is used for those payloads. The renderer's full schema and preflight still run locally. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+The compiler requires 150–235 spoken words, a five-part lesson, distinct quiz choices, source excerpts that match the evidence and chronological cue-anchored events. It builds both quiz beats from one question and answer. Flow changes name their currently visible value and apply after the event completes. A wait cannot mutate the entity it is waiting on. A single local correction pass normalizes whitespace and reflows long captions at word boundaries. Other failures stop the stage and leave the original response for diagnosis. Technical equivalence between claims, diagrams and narration is checked independently.
+
+Rehearse one of `mvcc`, `write-skew` or `deadlocks` using the source-reviewed fixture directory. The fixture responses were written locally and the review records are tied to their exact compiled drafts.
+
+```sh
+lesson=mvcc
+fixture="fixtures/authoring/transactions/$lesson"
+work=drafts/transactions-rehearsal/verified
+for stage in script storyboard verify; do
+  python author.py --workspace "$work" --lesson "$lesson" "$stage" --fixture "$fixture" --evidence "$fixture/evidence.json"
+done
+python author.py --workspace "$work" --lesson "$lesson" render --allow-fixture-review \
+  --evidence "$fixture/evidence.json" --review "$fixture/review.json" --output drafts/transactions-rehearsal/videos
+python fixtures/authoring/transactions/reproduce.py
+```
+
+The reproduction uses a locally cached PostgreSQL 18 image with networking disabled. The three cases cover snapshot visibility, the cross-row invariant violation and a confirmed deadlock abort. Use the official sources and fresh independent review for any live candidate. Fixture results measure local gates and rendering.
+
+## Controlled series quote
+
+The private series pricing file records the dated model, verified standard rates, project, historical ledger baseline and three approved lesson IDs. Set `max_attempts` to one and cap the funded ledger at the baseline plus at most $3. Run `python author.py quote-series --pricing private/transactions-006-008-pricing.json` offline. Each lesson reserves separate bounds for script, storyboard and verification under the existing $1 reel and $0.50 request limits.
+
+After explicit owner approval, use `--experiment transactions-006-008` with the matching model and policy file on each individually operated stage. Select the exact `--lesson`, use `--activate-api --pricing private/transactions-006-008-pricing.json` in place of `--fixture`, and preserve the same workspace, evidence, project and experiment ID. The stable stage key blocks another dispatch if the request body changes. Unknown request outcomes retain their hold. Each successful response records actual token usage, a separate charge bound and the local validation outcome. Render records elapsed production and rendering times and how many cues changed after compilation. Complete and record independent review before a live render.
+
 ## Offline workflow
 
 Use the same Python environment as the renderer. The fixture transport returns the checked-in candidate and critique through the same response parser, budget ledger and cache used by live requests. The fixture review demonstrates the approval gate with a separate, documented source check.

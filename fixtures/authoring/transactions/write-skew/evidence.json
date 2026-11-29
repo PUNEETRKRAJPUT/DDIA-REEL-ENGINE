@@ -1,0 +1,23 @@
+{
+  "isolation": {
+    "title": "PostgreSQL 19: Transaction Isolation",
+    "url": "https://www.postgresql.org/docs/19/transaction-iso.html",
+    "file": "isolation.txt",
+    "sha256": "d3b8be3060a81b2e295a8acd40e9b55bf23e6f3b5267e21a018d3c705c8dd5b5",
+    "verified_by": "Codex primary-source review"
+  },
+  "locking": {
+    "title": "PostgreSQL 19: Explicit Locking",
+    "url": "https://www.postgresql.org/docs/19/explicit-locking.html",
+    "file": "locking.txt",
+    "sha256": "2504f7b97571e5c17e0d50578c5f8b2febb6e8d3db08cc9cc5c10471d1d4d09e",
+    "verified_by": "Codex primary-source review"
+  },
+  "retry": {
+    "title": "PostgreSQL 19: Serialization Failure Handling",
+    "url": "https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html",
+    "file": "retry.txt",
+    "sha256": "4585e7c012d6b57cc42d479ce03e5af81044d90f7d4bc54bc18ab9fb736f4cfb",
+    "verified_by": "Codex primary-source review"
+  }
+}

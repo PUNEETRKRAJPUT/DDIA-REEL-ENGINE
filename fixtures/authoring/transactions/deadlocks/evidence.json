@@ -1,0 +1,30 @@
+{
+  "locking": {
+    "title": "PostgreSQL 19: Explicit Locking",
+    "url": "https://www.postgresql.org/docs/19/explicit-locking.html",
+    "file": "locking.txt",
+    "sha256": "94187e96b9604cd058adaa4bc025b17e931f43557acbba061998f5b4ac4aa1e5",
+    "verified_by": "Codex primary-source review"
+  },
+  "codes": {
+    "title": "PostgreSQL 19: Error Codes",
+    "url": "https://www.postgresql.org/docs/19/errcodes-appendix.html",
+    "file": "codes.txt",
+    "sha256": "bb49b536e23ee39298e486e4fbe3192949e43b8b34fb03096dfb3eb28de36480",
+    "verified_by": "Codex primary-source review"
+  },
+  "retry": {
+    "title": "PostgreSQL 19: Serialization Failure Handling",
+    "url": "https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html",
+    "file": "retry.txt",
+    "sha256": "2d2f4f313bc9ab715700a5fd5e0bbd84d7853f0423476ba1df61a849e0ef9b96",
+    "verified_by": "Codex primary-source review"
+  },
+  "atomic": {
+    "title": "PostgreSQL 19: Transactions",
+    "url": "https://www.postgresql.org/docs/19/tutorial-transactions.html",
+    "file": "atomic.txt",
+    "sha256": "140c72486a5cefad9881793ff98c248621102ddacb0977a5cb31e26a4d84ca6a",
+    "verified_by": "Codex primary-source review"
+  }
+}

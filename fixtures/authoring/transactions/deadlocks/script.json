@@ -1,0 +1,201 @@
+{
+  "topic": "PostgreSQL deadlocks and retries",
+  "cover": "Each holds the lock\nthe other needs.",
+  "caption": "Two transfers, opposite lock order, and a circular wait. Reproduce PostgreSQL's deadlock response and see what a safe retry must repeat. #PostgreSQL #Deadlocks #BackendEngineering",
+  "objectives": [
+    "Identify a circular row-lock wait.",
+    "Use consistent ordering and retry the full aborted transaction."
+  ],
+  "assumptions": [
+    "Two opposite transfers each take row locks in a two-bin database transaction.",
+    "The illustrated detector victim is one possible outcome. External effects are outside the database transaction."
+  ],
+  "tradeoffs": [
+    "Consistent lock ordering avoids this cycle. Some waits, contention and transient aborts remain."
+  ],
+  "prerequisites": [
+    "Row locks",
+    "Commit and rollback"
+  ],
+  "claims": [
+    {
+      "id": "cycle",
+      "statement": "Opposite lock order can create a circular wait, and PostgreSQL aborts one transaction to break it.",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "statement": "An aborted deadlock victim returns SQLSTATE 40P01. Code must not assume which transaction will be chosen.",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        },
+        {
+          "source": "codes",
+          "quote": "PostgreSQL uses SQLSTATE 40P01 for deadlock_detected, distinct from SQLSTATE 40001 for serialization_failure."
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "statement": "Taking the two row locks in the same order prevents this specific cycle, although one transfer may still wait.",
+      "evidence": [
+        {
+          "source": "locking",
+          "quote": "Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle."
+        }
+      ]
+    },
+    {
+      "id": "fresh",
+      "statement": "After a confirmed deadlock abort, retry the whole transaction in a new transaction, including the read and decision logic.",
+      "evidence": [
+        {
+          "source": "retry",
+          "quote": "A safe transaction retry repeats the complete transaction including the logic that selects its SQL and values. Contention can cause a retry to fail again."
+        },
+        {
+          "source": "codes",
+          "quote": "PostgreSQL uses SQLSTATE 40P01 for deadlock_detected, distinct from SQLSTATE 40001 for serialization_failure."
+        }
+      ]
+    },
+    {
+      "id": "effects",
+      "statement": "Database rollback does not reverse a separate external side effect.",
+      "evidence": [
+        {
+          "source": "atomic",
+          "quote": "Database rollback cancels database changes made in the open transaction; independently issued external effects are outside that transaction."
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "role": "hook",
+      "title": "Each waits\nfor the other",
+      "takeaway": "Two row locks can form a cycle.",
+      "claims": [
+        "cycle"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Two warehouse transfers start in opposite directions.",
+            "Each grabs one inventory row. Now each needs the other.",
+            "Neither can finish while both keep those locks."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "setup",
+      "title": "One lock\napiece",
+      "takeaway": "The first operations can both succeed.",
+      "claims": [
+        "cycle"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Transfer A subtracts stock from bin seven first.",
+            "Transfer B starts by updating bin eight.",
+            "Each transaction still holds its first row lock."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "mechanism",
+      "title": "Follow the\nwait cycle",
+      "takeaway": "A circular wait is a deadlock.",
+      "claims": [
+        "cycle"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A asks for bin eight and waits behind B.",
+            "B asks for bin seven and waits behind A.",
+            "That closed loop is the deadlock."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "solution",
+      "title": "Abort one.\nOrder the locks.",
+      "takeaway": "One victim releases its locks. A fixed order avoids this cycle.",
+      "claims": [
+        "code",
+        "order"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Postgres breaks the cycle by aborting one transaction.",
+            "Suppose B gets the deadlock error.",
+            "Its first change rolls back and A can continue."
+          ],
+          "hold": 0.15
+        },
+        {
+          "cues": [
+            "Fix this cycle by taking both locks in bin order.",
+            "The follower waits on seven before taking eight."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "tradeoff",
+      "title": "Retry from\nthe beginning",
+      "takeaway": "Repeat the full decision after a known abort.",
+      "claims": [
+        "fresh",
+        "effects"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Retry the entire aborted transaction with fresh reads.",
+            "Use a small retry limit and a backoff.",
+            "A rollback cannot unsend an email or refund a payment."
+          ],
+          "hold": 0.15
+        }
+      ]
+    }
+  ],
+  "quiz": {
+    "question": "What should the deadlock victim retry?",
+    "choices": [
+      "The last UPDATE only",
+      "The complete transaction",
+      "The final COMMIT only"
+    ],
+    "answer": 1,
+    "explanation": "Restart the transaction and repeat its decision logic.",
+    "claim": "fresh",
+    "question_cues": [
+      "A transfer gets a confirmed deadlock abort.",
+      "Which part must it run again?"
+    ],
+    "answer_cues": [
+      "Retry the complete transaction.",
+      "Start with new reads and recheck the business rules."
+    ],
+    "hold": 3
+  }
+}

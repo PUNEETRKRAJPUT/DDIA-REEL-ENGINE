@@ -1,0 +1,1 @@
+Two sessions can deadlock by each holding a lock needed by the other. PostgreSQL detects the cycle and aborts one transaction. Taking competing locks in the same order avoids the illustrated cycle.

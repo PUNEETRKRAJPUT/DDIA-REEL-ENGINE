@@ -1,0 +1,14 @@
+{
+  "mode": "fixture",
+  "decision": "approved",
+  "reviewer": "Codex independent source and PostgreSQL 18.7 behavior review",
+  "spec_sha256": "a88748fbba2e6e3986f6236307e5f774bffb9395e4f4867ba75f47f177d0c948",
+  "evidence_sha256": "c54f750ee7c609c5351e6959021c150cdfb31f3fae783ce101f92f49836eff11",
+  "critique_sha256": "9f6f6173ce706902fb438d08b230633a6f7461775ebb0259e9f7d3df056819c5",
+  "claim_notes": {
+    "skew": "Two Repeatable Read sessions both counted two. They updated different responders, both commits returned 00000, and the final count was zero. The timeline matches the distinct writes and records commits in order.",
+    "serializable": "At Serializable, one commit returned 00000 and the other 40001. The final count remained one. Naming Nila as the winner is an explicitly hypothetical illustration.",
+    "retry": "PostgreSQL serialization handling requires all decisions and SQL to rerun. In this example the fresh count is one, so the departing responder must stay."
+  },
+  "example_animation_and_quiz": "Checked both initial counts, distinct row targets, the two-commit violation, the Serializable abort alternative and the fresh recheck. The quiz tests that the writes target different rows while the rule spans both."
+}

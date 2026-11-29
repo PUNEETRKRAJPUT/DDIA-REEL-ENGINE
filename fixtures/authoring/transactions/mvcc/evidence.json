@@ -1,0 +1,23 @@
+{
+  "mvcc": {
+    "title": "PostgreSQL 19: MVCC Introduction",
+    "url": "https://www.postgresql.org/docs/19/mvcc-intro.html",
+    "file": "mvcc.txt",
+    "sha256": "75c37273e302142e8d15eaa87f333237591f0a90ca985c977b18bbeec456d39c",
+    "verified_by": "Codex primary-source review"
+  },
+  "isolation": {
+    "title": "PostgreSQL 19: Transaction Isolation",
+    "url": "https://www.postgresql.org/docs/19/transaction-iso.html",
+    "file": "isolation.txt",
+    "sha256": "4b8a5a7212ce9c64a6d4fcc5aa3dcd6220217a79ec8a9d61d4bb6de840aa39a4",
+    "verified_by": "Codex primary-source review"
+  },
+  "vacuum": {
+    "title": "PostgreSQL 19: Routine Vacuuming",
+    "url": "https://www.postgresql.org/docs/19/routine-vacuuming.html",
+    "file": "vacuum.txt",
+    "sha256": "4ecabd8b1d703130d945b00e0807f5ef7abd7b2c3a46b185b510742d7dc24fab",
+    "verified_by": "Codex primary-source review"
+  }
+}

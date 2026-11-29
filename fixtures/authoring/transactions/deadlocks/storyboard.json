@@ -1,0 +1,259 @@
+{
+  "beats": [
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "TRANSFER A",
+          "value": "Needs bin 8",
+          "detail": "Already holds bin 7",
+          "tone": "warn"
+        },
+        {
+          "label": "TRANSFER B",
+          "value": "Needs bin 7",
+          "detail": "Already holds bin 8",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "type": "flow",
+      "signal": "Each first update locks its own source row",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "ROW LOCKS",
+            "value": "No locks",
+            "detail": "Two different bin IDs",
+            "tone": "neutral"
+          }
+        },
+        {
+          "slot": "left",
+          "card": {
+            "label": "TRANSFER A",
+            "value": "Starts",
+            "detail": "Source bin 7",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "TRANSFER B",
+            "value": "Starts",
+            "detail": "Source bin 8",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "left",
+          "destination": "top",
+          "cue": 0,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "A locks bin 7",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "No locks",
+              "value": "7 locked",
+              "detail": "Transfer A owns the lock",
+              "tone": "info"
+            },
+            {
+              "slot": "left",
+              "before": "Starts",
+              "value": "Holds 7",
+              "detail": "Next needs bin 8",
+              "tone": "info"
+            }
+          ]
+        },
+        {
+          "origin": "right",
+          "destination": "top",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "info",
+          "outcome": "delivered",
+          "label": "B locks bin 8",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "top",
+              "before": "7 locked",
+              "value": "7 and 8 locked",
+              "detail": "Two different owners",
+              "tone": "warn"
+            },
+            {
+              "slot": "right",
+              "before": "Starts",
+              "value": "Holds 8",
+              "detail": "Next needs bin 7",
+              "tone": "info"
+            }
+          ]
+        }
+      ],
+      "progressive": true
+    },
+    {
+      "type": "flow",
+      "signal": "Each request waits on its peer's lock",
+      "nodes": [
+        {
+          "slot": "left",
+          "card": {
+            "label": "TRANSFER A",
+            "value": "Holds 7",
+            "detail": "Needs bin 8",
+            "tone": "info"
+          }
+        },
+        {
+          "slot": "right",
+          "card": {
+            "label": "TRANSFER B",
+            "value": "Holds 8",
+            "detail": "Needs bin 7",
+            "tone": "info"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "left",
+          "destination": "right",
+          "cue": 0,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "warn",
+          "outcome": "waiting",
+          "label": "A waits for bin 8",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "left",
+              "before": "Holds 7",
+              "value": "Waits for 8",
+              "detail": "Still holds bin 7",
+              "tone": "warn"
+            }
+          ]
+        },
+        {
+          "origin": "right",
+          "destination": "left",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "warn",
+          "outcome": "waiting",
+          "label": "B waits for bin 7",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "right",
+              "before": "Holds 8",
+              "value": "Waits for 7",
+              "detail": "Still holds bin 8",
+              "tone": "warn"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "flow",
+      "signal": "Illustration: PostgreSQL chooses transfer B",
+      "nodes": [
+        {
+          "slot": "top",
+          "card": {
+            "label": "POSTGRES",
+            "value": "Deadlock",
+            "detail": "Detects a wait cycle",
+            "tone": "warn"
+          }
+        },
+        {
+          "slot": "bottom",
+          "card": {
+            "label": "TRANSFER B",
+            "value": "Waiting",
+            "detail": "Holds bin 8",
+            "tone": "warn"
+          }
+        }
+      ],
+      "events": [
+        {
+          "origin": "top",
+          "destination": "bottom",
+          "cue": 1,
+          "start": 0.12,
+          "end": 0.88,
+          "tone": "error",
+          "outcome": "delivered",
+          "label": "B aborts and releases bin 8",
+          "pending": "",
+          "changes": [
+            {
+              "slot": "bottom",
+              "before": "Waiting",
+              "value": "Aborted",
+              "detail": "SQLSTATE 40P01",
+              "tone": "error"
+            }
+          ]
+        }
+      ],
+      "progressive": false
+    },
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "BOTH TRANSFERS",
+          "value": "7 → 8",
+          "detail": "Acquire the rows in a shared order",
+          "tone": "good"
+        },
+        {
+          "label": "FOLLOWER",
+          "value": "Waits for 7",
+          "detail": "It holds no lock on 8 yet",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "type": "cards",
+      "cards": [
+        {
+          "label": "RETRY",
+          "value": "New transaction",
+          "detail": "Repeat reads, decisions and writes",
+          "tone": "info"
+        },
+        {
+          "label": "OUTSIDE DB",
+          "value": "Separate effect",
+          "detail": "Rollback does not undo it",
+          "tone": "warn"
+        }
+      ]
+    }
+  ]
+}

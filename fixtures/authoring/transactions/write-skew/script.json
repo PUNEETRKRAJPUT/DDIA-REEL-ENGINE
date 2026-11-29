@@ -1,0 +1,171 @@
+{
+  "topic": "PostgreSQL write skew",
+  "cover": "Both go off call.\nBoth commits succeed.",
+  "caption": "Two transactions update different rows and still break one rule. Reproduce write skew at Repeatable Read, then see what Serializable changes. #PostgreSQL #Concurrency #BackendEngineering",
+  "objectives": [
+    "Trace write skew across two distinct rows.",
+    "Explain why Serializable can abort one overlapping transaction."
+  ],
+  "assumptions": [
+    "Both transactions enforce the same roster rule and begin with both responders on call.",
+    "They read the same on-call count before either commits. Their writes change different rows."
+  ],
+  "tradeoffs": [
+    "Use Serializable for all relevant writers or serialize on a shared guard. Handle aborted transactions and contention."
+  ],
+  "prerequisites": [
+    "Repeatable Read snapshots",
+    "Transactions and commits"
+  ],
+  "claims": [
+    {
+      "id": "skew",
+      "statement": "Under PostgreSQL Repeatable Read, two transactions that read the same roster can update different rows and both commit, even though the combined result violates a cross-row rule.",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "In PostgreSQL, Repeatable Read can allow serialization anomalies. Serializable rejects a transaction if its read and write dependencies form a history no serial execution could produce."
+        },
+        {
+          "source": "locking",
+          "quote": "Row-level locks serialize conflicting writers to the same row. Two writes to distinct rows need not contend on those row locks."
+        }
+      ]
+    },
+    {
+      "id": "serializable",
+      "statement": "If both roster transactions use Serializable, PostgreSQL can reject one overlapping transaction with SQLSTATE 40001 so both removals cannot commit.",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "In PostgreSQL, Repeatable Read can allow serialization anomalies. Serializable rejects a transaction if its read and write dependencies form a history no serial execution could produce."
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "statement": "A serialization retry repeats the reads and application decision in a new transaction.",
+      "evidence": [
+        {
+          "source": "retry",
+          "quote": "On a serialization failure, retry the full transaction and its decision logic rather than resending only the last SQL statement."
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "role": "hook",
+      "title": "Both go off call",
+      "takeaway": "A rule can break even when each write commits.",
+      "claims": [
+        "skew"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Two responders go off call at the same time.",
+            "Each database write succeeds. Nobody is left on call.",
+            "The code had checked there was coverage."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "setup",
+      "title": "Both see\nenough coverage",
+      "takeaway": "The checks use the same initial roster.",
+      "claims": [
+        "skew"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The rule is that one responder must stay on call.",
+            "Nila counts two names in her transaction.",
+            "Ravi counts two as well. Both use Repeatable Read."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "mechanism",
+      "title": "Different rows.\nSame broken rule.",
+      "takeaway": "The second commit leaves zero responders.",
+      "claims": [
+        "skew"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Nila updates her own row and commits.",
+            "Ravi updates a different row and commits too.",
+            "Neither sees the other's change before deciding.",
+            "That cross-row race is called write skew."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "solution",
+      "title": "Stop one\nunsafe commit",
+      "takeaway": "Serializable can reject one transaction.",
+      "claims": [
+        "serializable",
+        "retry"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Run both transactions at Serializable instead.",
+            "Suppose Nila is the one who commits.",
+            "Postgres can abort Ravi with a serialization failure.",
+            "He must rerun the check before making another decision."
+          ],
+          "hold": 0.15
+        }
+      ]
+    },
+    {
+      "role": "tradeoff",
+      "title": "Retry the\nwhole decision",
+      "takeaway": "A retry starts with new reads.",
+      "claims": [
+        "retry"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "On the retry, Ravi sees only himself on call.",
+            "He stays on duty. The rule still holds.",
+            "The retry includes the count and the decision."
+          ],
+          "hold": 0.15
+        }
+      ]
+    }
+  ],
+  "quiz": {
+    "question": "Why could both writes commit at Repeatable Read?",
+    "choices": [
+      "The writes target different rows",
+      "Their reads lock each other",
+      "Both share one transaction"
+    ],
+    "answer": 0,
+    "explanation": "Different row locks do not protect the roster rule.",
+    "claim": "skew",
+    "question_cues": [
+      "At Repeatable Read, why can both removals commit?",
+      "Think about which rows the two transactions write."
+    ],
+    "answer_cues": [
+      "They update different rows.",
+      "The business rule spans both, so they can break it together."
+    ],
+    "hold": 3
+  }
+}

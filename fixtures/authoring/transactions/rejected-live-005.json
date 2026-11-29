@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "id": "transaction-concurrency",
+  "number": 5,
+  "topic": "Why a transaction does not eliminate every concurrency bug",
+  "cover": "Two bookings, one slot, one unique key",
+  "objectives": [
+    "Trace two concurrent bookings at Read Committed.",
+    "See why both can read an empty slot before either writes.",
+    "Explain how a unique slot constraint blocks the duplicate."
+  ],
+  "prerequisites": [
+    "Basic transaction and isolation vocabulary.",
+    "Familiarity with INSERT and unique constraints."
+  ],
+  "assumptions": [
+    "The slot is identified by a unique key.",
+    "The database runs at Read Committed unless noted."
+  ],
+  "tradeoffs": [
+    "Transactions group work, but they do not guarantee business-level uniqueness by themselves.",
+    "A unique constraint adds protection, but overlapping ranges need a different rule than a single start key."
+  ],
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL 19: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED"
+    },
+    "uniqueness": {
+      "title": "PostgreSQL 19: Index Uniqueness Checks",
+      "url": "https://www.postgresql.org/docs/19/index-unique-checks.html"
+    },
+    "insert": {
+      "title": "PostgreSQL 19: INSERT",
+      "url": "https://www.postgresql.org/docs/19/sql-insert.html"
+    }
+  },
+  "claims": {
+    "c1": {
+      "text": "At Read Committed, each SELECT sees rows committed before that statement started, so two transactions can both observe an empty booking slot before either inserts.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "c2": {
+      "text": "A nondeferrable unique constraint enforces equality on the constrained key, and a conflicting insert can wait and recheck when the other transaction finishes.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "c3": {
+      "text": "If the first transaction commits the conflicting row, the second insert with the same unique slot key cannot be inserted.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "c4": {
+      "text": "ON CONFLICT DO NOTHING can skip the conflicting insert, and RETURNING only yields rows that were actually inserted.",
+      "sources": [
+        "insert"
+      ]
+    },
+    "c5": {
+      "text": "A unique start key does not by itself rule out overlapping time ranges with different start keys.",
+      "sources": [
+        "uniqueness"
+      ]
+    }
+  },
+  "caption": "Two bookings can both read “empty” at Read Committed. The transaction helps, but the unique slot key is what stops the duplicate write.",
+  "scenes": [
+    {
+      "label": "setup",
+      "title": "Two sessions, one empty slot",
+      "takeaway": "Both readers can see no booking yet.",
+      "claims": [
+        "c1"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Start with two sessions.",
+            "Show the same slot key."
+          ],
+          "visual": {
+            "type": "flow",
+            "signal": "Read Committed snapshot per statement",
+            "nodes": {
+              "left": {
+                "label": "Tx A",
+                "value": "SELECT",
+                "detail": "slot 7 empty",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Tx B",
+                "value": "SELECT",
+                "detail": "slot 7 empty",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "left",
+                "start": 0,
+                "end": 0.45,
+                "tone": "info",
+                "label": "read empty",
+                "pending": "before insert"
+              },
+              {
+                "from": "right",
+                "to": "right",
+                "start": 0.1,
+                "end": 0.55,
+                "tone": "info",
+                "label": "read empty",
+                "pending": "before insert"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "race",
+      "title": "Both try to book",
+      "takeaway": "The race is in the write, not the read.",
+      "claims": [
+        "c1",
+        "c2"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Now both sessions insert.",
+            "Watch the key, not the booking id."
+          ],
+          "visual": {
+            "type": "flow",
+            "signal": "Same slot key collides",
+            "nodes": {
+              "left": {
+                "label": "Tx A",
+                "value": "INSERT",
+                "detail": "slot 7",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Tx B",
+                "value": "INSERT",
+                "detail": "slot 7",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "left",
+                "start": 0,
+                "end": 0.5,
+                "tone": "good",
+                "label": "write pending",
+                "pending": "row not yet visible"
+              },
+              {
+                "from": "right",
+                "to": "right",
+                "start": 0.15,
+                "end": 0.6,
+                "tone": "warn",
+                "label": "waits on key",
+                "pending": "conflict check"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "guard",
+      "title": "Unique key blocks the duplicate",
+      "takeaway": "The first commit wins; the second is rejected or skipped.",
+      "claims": [
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Let Tx A finish.",
+            "Hold for the conflict check."
+          ],
+          "hold": 1.2,
+          "visual": {
+            "type": "flow",
+            "signal": "Unique index recheck",
+            "nodes": {
+              "left": {
+                "label": "Tx A",
+                "value": "commit",
+                "detail": "slot 7 saved",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Tx B",
+                "value": "pending",
+                "detail": "same slot key",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "left",
+                "start": 0,
+                "end": 0.4,
+                "tone": "good",
+                "label": "commit",
+                "updates": {
+                  "left": {
+                    "label": "Tx A",
+                    "value": "saved",
+                    "detail": "slot 7",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "right",
+                "start": 0.4,
+                "end": 0.85,
+                "tone": "error",
+                "label": "recheck fails",
+                "drop": true,
+                "updates": {
+                  "right": {
+                    "label": "Tx B",
+                    "value": "blocked",
+                    "detail": "duplicate key",
+                    "tone": "error"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "example",
+      "title": "Concrete booking result",
+      "takeaway": "One slot, one row, no duplicate booking.",
+      "claims": [
+        "c3",
+        "c4",
+        "c5"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Concrete example time.",
+            "Same start key, different business outcome."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "slot key",
+                "value": "2026-07-14 10:00",
+                "detail": "unique",
+                "tone": "neutral"
+              },
+              {
+                "label": "Tx A",
+                "value": "inserted",
+                "detail": "booking 41",
+                "tone": "good"
+              },
+              {
+                "label": "Tx B",
+                "value": "skipped",
+                "detail": "duplicate slot",
+                "tone": "warn"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Last check.",
+            "Why not rely on time ranges alone?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "At Read Committed, what prevents the duplicate booking in this example?",
+            "choices": [
+              "The initial SELECT always sees future inserts.",
+              "The unique slot constraint blocks the second insert.",
+              "A transaction alone guarantees no duplicates."
+            ],
+            "answer": 1,
+            "explanation": "The unique slot constraint blocks the second insert."
+          }
+        }
+      ]
+    },
+    {
+      "label": "quiz-repeat",
+      "title": "Quiz check",
+      "takeaway": "Pick the mechanism that actually stops the duplicate.",
+      "claims": [
+        "c2",
+        "c3"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Quiz hold.",
+            "Choose the blocker."
+          ],
+          "hold": 1.1,
+          "visual": {
+            "type": "quiz",
+            "prompt": "At Read Committed, what prevents the duplicate booking in this example?",
+            "choices": [
+              "The initial SELECT always sees future inserts.",
+              "The unique slot constraint blocks the second insert.",
+              "A transaction alone guarantees no duplicates."
+            ],
+            "answer": 1,
+            "explanation": "The unique slot constraint blocks the second insert."
+          }
+        }
+      ]
+    }
+  ]
+}

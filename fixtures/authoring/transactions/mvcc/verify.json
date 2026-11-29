@@ -1,0 +1,45 @@
+{
+  "claims": [
+    {
+      "id": "versions",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "mvcc",
+          "quote": "PostgreSQL maintains multiple row versions and uses snapshots to determine which versions a query can see."
+        }
+      ]
+    },
+    {
+      "id": "stable",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "A PostgreSQL Repeatable Read snapshot begins with the first non-transaction-control statement. Plain Read Committed queries take a new snapshot when each statement starts."
+        }
+      ]
+    },
+    {
+      "id": "fresh",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "A PostgreSQL Repeatable Read snapshot begins with the first non-transaction-control statement. Plain Read Committed queries take a new snapshot when each statement starts."
+        }
+      ]
+    },
+    {
+      "id": "cleanup",
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "vacuum",
+          "quote": "An old row version can be removed only when it is no longer potentially visible to any transaction."
+        }
+      ]
+    }
+  ],
+  "issues": []
+}

@@ -1,0 +1,1 @@
+An old row version can be removed only when it is no longer potentially visible to any transaction.

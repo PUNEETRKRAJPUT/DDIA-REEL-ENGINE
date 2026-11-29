@@ -1,0 +1,1 @@
+PostgreSQL maintains multiple row versions and uses snapshots to determine which versions a query can see.
