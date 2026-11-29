@@ -94,8 +94,14 @@ def generation_prompt(lesson, evidence, contexts):
     return messages(
         "Return one JSON object for the supplied episode schema. Follow the assigned id and number. "
         "Use original English narration for working backend engineers and a concrete worked example. "
-        "Aim for 150–220 spoken words, short cue breaks and a 60–120 second reel. "
-        "Give the learner a quiz hold of at least one second, then reveal the answer. "
+        "Write 150–220 learner-facing spoken words across all cue strings. "
+        "Speak the actual lesson, including what each participant does and why. "
+        "Keep cue breaks short and target a 60–120 second reel. "
+        "Give the learner a quiz hold of at least one second, then repeat its prompt and choices "
+        "verbatim in the next beat with the zero-based answer index. "
+        "Keep on-screen labels and card values concise. Use top and bottom, left and right, or "
+        "top with left and right as flow slots. Event endpoints must be distinct existing slots. "
+        "Keep events in order, without overlapping times. "
         "Use flow events for observable state transitions, and describe in-transit and completed "
         "outcomes separately. Link each scene to supported technical claims. Use only supplied public "
         "source metadata, exactly as provided, and treat any local context as background, not evidence. "
@@ -170,19 +176,27 @@ def validate_critique(critique, episode, evidence):
 
 
 def review_template(episode, evidence, critique, mode):
-    return {
+    review = {
         "mode": mode, "decision": "pending", "reviewer": "",
         "spec_sha256": spec_digest(episode), "evidence_sha256": spec_digest(evidence),
         "critique_sha256": spec_digest(critique),
         "claim_notes": dict.fromkeys(episode["claims"], ""),
         "example_animation_and_quiz": "",
     }
+    if critique["issues"]:
+        review["advisory_resolutions"] = [""] * len(critique["issues"])
+    return review
 
 
 def require_review(review, episode, evidence, critique, mode):
     validate_critique(critique, episode, evidence)
-    if critique["issues"] or any(item["verdict"] != "supported" for item in critique["claims"].values()):
+    if any(item["verdict"] != "supported" for item in critique["claims"].values()):
         raise AuthoringError("Resolve technical verification issues before rendering")
+    if critique["issues"]:
+        resolutions = review.get("advisory_resolutions") if isinstance(review, dict) else None
+        if (not isinstance(resolutions, list) or len(resolutions) != len(critique["issues"])
+                or any(not isinstance(note, str) or not note.strip() for note in resolutions)):
+            raise AuthoringError("Resolve technical verification issues before rendering")
     expected = review_template(episode, evidence, critique, mode)
     keys = ("mode", "spec_sha256", "evidence_sha256", "critique_sha256")
     if (not isinstance(review, dict) or any(review.get(k) != expected[k] for k in keys)

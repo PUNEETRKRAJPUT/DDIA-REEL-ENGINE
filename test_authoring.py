@@ -75,6 +75,8 @@ class ClientTests(TestCase):
         doc, receipt = client.request("reel", "generate", self.prompt)
         self.assertEqual(doc, {"ok": True})
         self.assertEqual(receipt["reserved_upper_microdollars"], 700)
+        self.assertEqual(receipt["usage"]["total_tokens"], 242)
+        self.assertGreaterEqual(receipt["api_latency_seconds"], 0)
         body = transport.calls[0][1]
         self.assertEqual(body["max_output_tokens"], 100)
         self.assertEqual(body["service_tier"], "default")
@@ -83,7 +85,10 @@ class ClientTests(TestCase):
         self.assertEqual(self.ledger.spent_or_reserved(), 199)
         no_calls = FakeTransport()
         reopened = BudgetedClient(Budget(self.path, existing=True), self.pricing, no_calls)
-        self.assertTrue(reopened.request("reel", "generate", self.prompt)[1]["cache_hit"])
+        cached = reopened.request("reel", "generate", self.prompt)[1]
+        self.assertTrue(cached["cache_hit"])
+        self.assertEqual(cached["usage"], receipt["usage"])
+        self.assertNotIn("api_latency_seconds", cached)
         self.assertEqual(no_calls.calls, [])
 
     def test_retries_only_before_dispatch_and_persist_across_runs(self):
@@ -300,6 +305,21 @@ class WorkflowTests(TestCase):
         with self.assertRaisesRegex(AuthoringError, "Resolve technical verification"):
             require_review(read_json(FIXTURE / "review.json"), self.episode, self.evidence,
                            uncertain, "fixture")
+
+    def test_independent_review_must_resolve_each_advisory_issue_and_match_digest(self):
+        advisory = {**self.critique, "issues": ["Check the answer reveal", "Check the wait order"]}
+        review = review_template(self.episode, self.evidence, advisory, "fixture")
+        approved = read_json(FIXTURE / "review.json")
+        review.update({key: approved[key] for key in ("decision", "reviewer", "claim_notes",
+                                                       "example_animation_and_quiz")})
+        review["advisory_resolutions"] = ["The answer is revealed in the next beat."]
+        with self.assertRaisesRegex(AuthoringError, "Resolve technical verification"):
+            require_review(review, self.episode, self.evidence, advisory, "fixture")
+        review["advisory_resolutions"].append("The second writer waits until the first transaction ends.")
+        require_review(review, self.episode, self.evidence, advisory, "fixture")
+        edited = {**advisory, "issues": list(reversed(advisory["issues"]))}
+        with self.assertRaisesRegex(AuthoringError, "different content"):
+            require_review(review, self.episode, self.evidence, edited, "fixture")
 
     def test_candidate_cannot_invent_sources_or_skip_layout_validation(self):
         changed = copy.deepcopy(self.episode)

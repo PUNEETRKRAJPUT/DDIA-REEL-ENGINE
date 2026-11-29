@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_CEILING
 from http.client import HTTPSConnection
 import json
 import re
+from time import monotonic
 from urllib.parse import urlsplit
 
 from budget import BudgetError, REQUEST_CAP, TOTAL_CAP
@@ -115,7 +116,7 @@ class OpenAITransport:
         self.project_id = project_id
 
     def send(self, stage, body, request_id):
-        connection = HTTPSConnection("api.openai.com", timeout=45)
+        connection = HTTPSConnection("api.openai.com", timeout=150)
         try:
             try:
                 connection.connect()
@@ -209,10 +210,13 @@ class BudgetedClient:
                 if kind == "not_sent":
                     continue
                 return response_document(response), {"request_id": request_id, "cache_hit": True,
+                                                     "usage": response["usage"],
                                                      "usage_upper_microdollars": actual}
             self.ledger.reserve(request_id, reel_id, self.pricing.maximum, require_known=True)
             try:
+                started = monotonic()
                 response = self.transport.send(stage, body, request_id)
+                latency = round(monotonic() - started, 3)
                 actual = trustworthy_cost(response, self.pricing)
                 self.ledger.settle(request_id, actual, response=response)
             except NotSent:
@@ -221,6 +225,7 @@ class BudgetedClient:
             except Exception as exc:
                 raise BudgetError(f"Request outcome requires reconciliation; reserved ID {request_id}") from exc
             return response_document(response), {"request_id": request_id, "cache_hit": False,
+                                                 "api_latency_seconds": latency, "usage": response["usage"],
                                                  "usage_upper_microdollars": actual,
                                                  "reserved_upper_microdollars": self.pricing.maximum}
         raise AuthoringError("All bounded pre-dispatch attempts were exhausted")
