@@ -4,9 +4,11 @@
 
 Both v1 episode specs render through `reel.py`. The tool validates each spec and its visual states before synthesis. It aligns the internal caption breaks against local speech recognition of the normalized AAC soundtrack and derives the first cue of each beat from the audio assembly clock. One frame timeline drives the burned captions and SRT. The media gate checks the finished package, including a full decode and subtitle reading speed.
 
-The current review sampled exported animation states around commit, response loss, duplicate charge, replica application and quiz reveals. Review the complete videos on a phone and listen through the narration before publication. Word match counts measure recognition agreement with the authored script. They do not measure human-perceived cue timing, pronunciation or narration quality.
+The current review sampled exported animation states around commit, response loss, duplicate charge, replica application and quiz reveals. It also checked two writes of the same stock value, two separate SQL decrements, broker redelivery after a lost acknowledgment, and the response from a unique insert before acknowledgment. Review the complete videos on a phone and listen through the narration before publication. Word match counts measure recognition agreement with the authored script. Human review covers perceptual cue timing, pronunciation and narration quality.
 
 The diagram motion review checks that the viewer can tell request from reply, that paths stay outside node cards, and that the lost reply stops before the caller. Arrival and loss labels should describe the state visible in that frame.
+
+The curriculum tracker treats missing or altered package files as an incomplete render for the current spec. Manual review, approval and publication records belong to the exact package reviewed.
 
 ## v0.4 neural pilot (historical)
 

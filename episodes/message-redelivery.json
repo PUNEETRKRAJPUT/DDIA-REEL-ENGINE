@@ -15,7 +15,7 @@
     "Payment-idempotency episode recommended"
   ],
   "assumptions": [
-    "A RabbitMQ consumer uses manual acknowledgments; an unacknowledged delivery is requeued after connection loss.",
+    "A RabbitMQ consumer uses manual acknowledgments; an unacknowledged delivery is requeued after connection loss. The consumer receives a new delivery on a new channel.",
     "The reward increment and processed-event record live in the same transactional database.",
     "Event IDs are stable and unique for this consumer's operation. No external side effects are part of the transaction."
   ],
@@ -165,6 +165,12 @@
                     "value": "Processing E7",
                     "detail": "Reward requested",
                     "tone": "info"
+                  },
+                  "left": {
+                    "label": "Message broker",
+                    "value": "E7 unacked",
+                    "detail": "First delivery",
+                    "tone": "warn"
                   }
                 }
               },
@@ -188,7 +194,8 @@
                     "detail": "Ack not sent yet",
                     "tone": "good"
                   }
-                }
+                },
+                "pending": "Writing reward to the database"
               }
             ]
           }
@@ -205,8 +212,8 @@
       "beats": [
         {
           "cues": [
-            "The connection fails before the broker receives the ack.",
-            "The broker can redeliver the unacknowledged event."
+            "The connection drops before the broker gets the acknowledgment.",
+            "On a new channel, the broker can deliver E seven again."
           ],
           "visual": {
             "type": "flow",
@@ -253,6 +260,12 @@
                   "top": {
                     "label": "Consumer",
                     "value": "E7 again",
+                    "detail": "New channel",
+                    "tone": "warn"
+                  },
+                  "left": {
+                    "label": "Message broker",
+                    "value": "E7 unacked",
                     "detail": "Second delivery",
                     "tone": "warn"
                   }
@@ -314,7 +327,8 @@
                     "detail": "Duplicate effect",
                     "tone": "error"
                   }
-                }
+                },
+                "pending": "Writing the reward again"
               }
             ]
           }
@@ -354,7 +368,7 @@
         },
         {
           "cues": [
-            "On conflict, skip the reward if the ID is already committed.",
+            "If the insert returns no row, skip the reward.",
             "Do not record the ID and change the balance separately."
           ],
           "visual": {
@@ -369,7 +383,7 @@
               {
                 "label": "Repeated delivery",
                 "value": "ID already exists",
-                "detail": "Skip the duplicate effect",
+                "detail": "Insert returns no row",
                 "tone": "warn"
               }
             ]
@@ -388,8 +402,8 @@
       "beats": [
         {
           "cues": [
-            "When E seven returns, the stored ID identifies the duplicate.",
-            "Skip the reward and acknowledge after checking durable state."
+            "When the message returns, try inserting the same event ID.",
+            "On conflict, skip the reward and acknowledge this delivery."
           ],
           "visual": {
             "type": "flow",
@@ -419,9 +433,18 @@
                 "from": "top",
                 "to": "right",
                 "start": 0.1,
-                "end": 0.39,
+                "end": 0.34,
                 "tone": "info",
-                "label": "Check unique event ID",
+                "label": "Insert event ID E7"
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.45,
+                "end": 0.7,
+                "tone": "good",
+                "label": "No row inserted · reward skipped",
+                "pending": "Returning insert result",
                 "updates": {
                   "top": {
                     "label": "Consumer",
@@ -434,8 +457,8 @@
               {
                 "from": "top",
                 "to": "left",
-                "start": 0.55,
-                "end": 0.9,
+                "start": 0.77,
+                "end": 0.96,
                 "tone": "good",
                 "label": "Acknowledge delivery",
                 "updates": {
@@ -445,7 +468,8 @@
                     "detail": "Delivery completed",
                     "tone": "good"
                   }
-                }
+                },
+                "pending": "Sending ack on the current channel"
               }
             ]
           }

@@ -9,13 +9,14 @@ from episode import EpisodeError, load_episode
 from motion import SLOTS, flow_state, preflight, route
 
 ROOT = Path(__file__).parent
-REPLICATION = ROOT / "episodes" / "replication-lag.json"
 PAYMENT = ROOT / "episodes" / "payment-idempotency.json"
 
 
 class EpisodeTests(unittest.TestCase):
-    def test_both_episodes_use_the_same_loader_and_layout(self):
-        for path in (REPLICATION, PAYMENT):
+    def test_all_episodes_use_the_same_loader_and_layout(self):
+        for path in sorted((ROOT / "episodes").glob("*.json")):
+            if path.name.endswith(".schema.json"):
+                continue
             with self.subTest(path=path.name):
                 spec = load_episode(path)
                 preflight(spec)

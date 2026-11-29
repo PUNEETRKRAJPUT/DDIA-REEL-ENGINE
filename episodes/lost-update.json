@@ -52,7 +52,7 @@
       ]
     },
     "guard": {
-      "text": "A conditional UPDATE can guard the decrement using stock > 0; checking the affected-row count distinguishes a successful decrement from no matching row.",
+      "text": "A conditional UPDATE can guard the decrement using stock > 0 alongside the product ID filter. The affected-row count determines whether this row was updated.",
       "sources": [
         "isolation",
         "update"
@@ -171,11 +171,12 @@
                 "updates": {
                   "left": {
                     "label": "Worker A",
-                    "value": "9",
-                    "detail": "Computed from 10",
+                    "value": "Read 10",
+                    "detail": "Computes 9 locally",
                     "tone": "info"
                   }
-                }
+                },
+                "pending": "Returning stock value"
               },
               {
                 "from": "top",
@@ -187,11 +188,12 @@
                 "updates": {
                   "right": {
                     "label": "Worker B",
-                    "value": "9",
-                    "detail": "Computed from 10",
+                    "value": "Read 10",
+                    "detail": "Computes 9 locally",
                     "tone": "info"
                   }
-                }
+                },
+                "pending": "Returning stock value"
               }
             ]
           }
@@ -249,7 +251,8 @@
                     "detail": "One product row",
                     "tone": "warn"
                   }
-                }
+                },
+                "pending": "Worker A sends 9"
               },
               {
                 "from": "right",
@@ -265,7 +268,8 @@
                     "detail": "One product row",
                     "tone": "error"
                   }
-                }
+                },
+                "pending": "Worker B sends 9"
               }
             ]
           }
@@ -369,7 +373,8 @@
                     "detail": "One product row",
                     "tone": "good"
                   }
-                }
+                },
+                "pending": "Worker A sends a decrement"
               },
               {
                 "from": "right",
@@ -385,7 +390,8 @@
                     "detail": "One product row",
                     "tone": "good"
                   }
-                }
+                },
+                "pending": "Worker B sends a decrement"
               }
             ]
           }
@@ -403,7 +409,7 @@
       "beats": [
         {
           "cues": [
-            "Add a condition: stock must be greater than zero.",
+            "Filter by product ID and require stock above zero.",
             "Check if the update affected a row before confirming the order."
           ],
           "visual": {
@@ -411,8 +417,8 @@
             "cards": [
               {
                 "label": "SQL condition",
-                "value": "WHERE stock > 0",
-                "detail": "Check the row's current stock",
+                "value": "AND stock > 0",
+                "detail": "Keep the product ID filter",
                 "tone": "info"
               },
               {
@@ -474,7 +480,7 @@
         },
         {
           "cues": [
-            "Decrement inside SQL. The database uses the updated row.",
+            "Subtract one inside SQL. The database uses the updated row.",
             "That is why the final stock is eight, not nine."
           ],
           "visual": {

@@ -18,4 +18,6 @@ Kokoro model weights are [Apache 2.0](https://huggingface.co/hexgrad/Kokoro-82M)
 
 FFmpeg encodes H.264 and muxes the normalized AAC track. `qa.py` checks the final video and SRT for format, duration, decoding, continuity, caption reading speed and loudness. The renderer stages the package under the chosen output directory and moves its contents into place after the media gate passes. Reports record subtitle matching and separately track publication review.
 
+The same CLI accepts one spec, a list of specs or `--all`. Batch production shares the local narration provider and processes episodes in number order. Passing media reports carry the spec digest and hashes of the exported files. `curriculum_progress.py` compares that evidence against the roadmap and ties each manual milestone to the package reviewed.
+
 `budget.py` remains the offline SQLite reservation ledger with the $5 total and $1 per-reel pilot ceilings. The new renderer has no paid API client. Model downloads are a setup step. Rendering and speech recognition run locally.

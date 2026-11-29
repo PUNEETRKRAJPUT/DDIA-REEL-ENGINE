@@ -4,14 +4,18 @@ Audience: working backend developers at early SDE-1 and SDE-2 levels in India. U
 
 ## Curriculum progress
 
-A planned topic is not a published or mastered topic. A spec is not a rendered video. Mark each episode separately: planned → spec validated → rendered → reviewed → approved → published. For every approved episode retain an objective, evidence-backed claim mapping, limitations, a prediction question, and a follow-up exercise. Keep the original book and private drafts out of the public repository.
+Track each episode from planned through spec validated, rendered, reviewed, approved and published. For every approved episode retain an objective, evidence-backed claim mapping, limitations, a prediction question, and a follow-up exercise. Keep the original book and private drafts out of the public repository.
 
-| ID | Original lesson | Primary concept | Status |
-|---|---|---|---|
-| 001 | [Replication lag](../episodes/replication-lag.json) | Freshness and read-your-writes | Rendered draft; local playback review pending |
-| 002 | [Payment idempotency](../episodes/payment-idempotency.json) | Ambiguous failures and safe retries | Rendered draft; local playback review pending |
-| 003 | [Lost updates](../episodes/lost-update.json) | Single-row concurrency and atomic SQL | Spec drafted; schema and cross-field checks passed in ChatGPT; renderer validation pending |
-| 004 | [Message redelivery](../episodes/message-redelivery.json) | Durable consumer effects and deduplication | Spec drafted; schema and cross-field checks passed in ChatGPT; renderer validation pending |
+| ID | Original lesson | Primary concept |
+|---|---|---|
+| 001 | [Replication lag](../episodes/replication-lag.json) | Freshness and read-your-writes |
+| 002 | [Payment idempotency](../episodes/payment-idempotency.json) | Ambiguous failures and safe retries |
+| 003 | [Lost updates](../episodes/lost-update.json) | Single-row concurrency and atomic SQL |
+| 004 | [Message redelivery](../episodes/message-redelivery.json) | Durable consumer effects and deduplication |
+
+The [sprint roadmap data](roadmap.json) feeds the local tracker. From the repo root run `python curriculum_progress.py` for the current state of all 15 lessons. Use `--json` for a machine-readable report and `--output PATH` if renders live outside `drafts/`.
+
+The tracker checks the spec, layout, passing media report and package hashes. Review, approval and publication require manual records. Records are tied to the exact spec and exported files. A changed spec needs a fresh render, and a materially different package needs a fresh review. Private milestone records are kept in `drafts/curriculum-reviews.json` by default.
 
 ## Proposed modules
 
@@ -60,4 +64,4 @@ Later modules should add prerequisites and review evidence before publishing. Th
 
 Each lesson should let a working engineer explain a specific failure or design decision. Test comprehension with a scenario the reel did not already answer verbatim. Check the stated assumptions, causality of animations, caveats, source support, pronunciation, subtitle timing, mobile legibility and original expression. A media-format pass alone is insufficient.
 
-For 003 and 004, the episode data has passed an independent implementation of the repository schema and its cross-reference rules. This is not a substitute for the actual Python loader, layout validation, local Kokoro render, audio audit or review of the final exports. No API requests were made.
+See [HANDOFF.md](../HANDOFF.md) for the measured renders and the remaining playback review.

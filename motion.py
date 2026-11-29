@@ -203,7 +203,8 @@ def packet(canvas, event, progress, phase):
     if progress >= 1:
         pulse = 1 - ease((phase - event["end"]) / .09)
         if pulse > 0:
-            canvas.circle(x, y, 11 + (1 - pulse) * 10, tint(color, PANEL, .42 * pulse))
+            # Keep the pulse within the card's 16-unit text inset.
+            canvas.circle(x, y, 9 + (1 - pulse) * 6, tint(color, PANEL, .42 * pulse))
     if lost:
         canvas.circle(x, y, 13, PANEL)
         canvas.line([(x - 6, y - 6), (x + 6, y + 6)], color, 4)

@@ -32,6 +32,15 @@ Use your existing environment's Python in place of `.venv/bin/python` if applica
 .venv/bin/python reel.py episodes/payment-idempotency.json
 ```
 
+`reel.py` also accepts multiple paths or discovers all episode specs. It runs in episode number order, reports failed inputs, and returns a nonzero exit code if any episode fails. All rendering and alignment run locally.
+
+```sh
+.venv/bin/python reel.py --all --validate
+.venv/bin/python reel.py --all
+.venv/bin/python reel.py episodes/lost-update.json episodes/message-redelivery.json
+.venv/bin/python curriculum_progress.py
+```
+
 `--validate` checks schema, references and layout without loading audio models. Rendering defaults to the local `am_michael` voice. Use `--model`, `--voices`, `--whisper-model`, `--voice-id`, `--speed` or `--pronunciations` to override the local defaults. Pronunciation overrides are literal substitutions used only for speech. `--output` changes the parent directory for packages.
 
 Each render writes a package to `drafts/<episode-id>/`. It contains a 1080 × 1920 H.264/AAC MP4 at 30 FPS, a matching SRT, thumbnail, Instagram caption, sources and claims, learning objectives, quality report, and API cost report. The quality gate targets 60–180 seconds. Publishing is manual after listening and phone review.
@@ -45,5 +54,9 @@ Start from either JSON in `episodes/` and use the [version 1 schema](episodes/ep
 - `quiz` pairs a prediction beat with a reveal containing the same prompt and choices, a zero-based answer and an explanation. Use `hold` for prediction time.
 
 The runtime renders only the declared types and never executes spec content. `pilot.py` remains available for the legacy replication demo. Public Git files contain original materials and reference links. Keep the book, credentials, generated media, drafts and caches outside Git.
+
+## Track curriculum progress
+
+The [roadmap data](curriculum/roadmap.json) tracks planned lessons and matches each ID to a JSON spec in `episodes/`. The tracker verifies the current render package and reports progress using the same `--output` directory as the renderer. Review milestones are manual. Run `mark ID reviewed --note "…"` after playback and content review, then `mark ID approved --note "…"` after approval. Once the reel is manually posted, `mark ID published --note "…" --url "https://…"` records its public link.
 
 See [HANDOFF.md](HANDOFF.md) for measured results, [QUALITY.md](QUALITY.md) for release gates, and [ARCHITECTURE.md](ARCHITECTURE.md) for renderer details. ReelEngine is independent of the book's authors and publisher.

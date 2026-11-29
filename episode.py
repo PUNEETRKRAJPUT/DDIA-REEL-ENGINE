@@ -2,11 +2,13 @@
 
 import json
 import re
+from hashlib import sha256
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
 SCHEMA = Path(__file__).with_name("episodes") / "episode.schema.json"
+EPISODES = SCHEMA.parent
 
 
 class EpisodeError(ValueError):
@@ -24,6 +26,11 @@ def unique_object(pairs):
 
 def nonfinite(value):
     raise EpisodeError(f"Invalid JSON number: {value}")
+
+
+def spec_digest(data):
+    canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def load_episode(path):

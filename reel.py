@@ -3,18 +3,21 @@
 
 import argparse
 from bisect import bisect_right
+from collections import Counter
+from hashlib import file_digest
 import json
 import math
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 
 from alignment import align, transcribe
 from canvas import FPS, H, SR, W
-from episode import load_episode
+from episode import EPISODES, load_episode, spec_digest
 from motion import ScenePainter, preflight, thumbnail
 from qa import audit
 from voice import KokoroVoice, load_pronunciations
@@ -26,6 +29,16 @@ SAMPLES_PER_FRAME = SR // FPS
 def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
                     encoding="utf-8")
+
+
+def package_hashes(package, slug):
+    names = (f"{slug}.mp4", f"{slug}.srt", "thumbnail.png", "instagram-caption.txt",
+             "learning-objectives.json", "sources.json", "api-cost.json")
+    hashes = {}
+    for name in names:
+        with (package / name).open("rb") as source:
+            hashes[name] = file_digest(source, "sha256").hexdigest()
+    return hashes
 
 
 def stamp(frame):
@@ -127,20 +140,29 @@ def write_package(package, video, episode, spans, stats, speaker):
     quality = audit(video)
     quality["subtitle_alignment"] = stats
     quality["narration"] = {"provider": "kokoro-onnx", "voice": speaker.voice_id, "speed": speaker.speed}
+    quality["provenance"] = {
+        "spec_sha256": spec_digest(episode),
+        "artifacts_sha256": package_hashes(package, episode["id"]),
+    }
     write_json(package / "quality.json", quality)
     if not quality["media_pass"]:
         failed = [name for name, ok in quality["automated_checks"].items() if not ok]
         raise RuntimeError(f"Media gate failed: {', '.join(failed)}")
 
 
-def render(episode, args):
+def local_speaker(args):
     for exe in ("ffmpeg", "ffprobe", "whisper-cli"):
         if not shutil.which(exe):
             raise RuntimeError(f"Install {exe} before rendering")
     if not args.whisper_model.is_file():
         raise RuntimeError(f"Local Whisper model missing: {args.whisper_model}")
-    speaker = KokoroVoice(args.model, args.voices, voice_id=args.voice_id, speed=args.speed,
-                          pronunciations=load_pronunciations(args.pronunciations))
+    return KokoroVoice(args.model, args.voices, voice_id=args.voice_id, speed=args.speed,
+                       pronunciations=load_pronunciations(args.pronunciations))
+
+
+def render(episode, args, speaker=None):
+    if speaker is None:
+        speaker = local_speaker(args)
     destination = args.output / episode["id"]
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".reel-", dir=args.output) as temp:
@@ -165,9 +187,43 @@ def render(episode, args):
     print(f"Verified package: {destination / video.name}", flush=True)
 
 
+def run_batch(paths, args):
+    loaded = []
+    failed = 0
+    for path in paths:
+        try:
+            loaded.append((path, load_episode(path)))
+        except (ValueError, OSError) as exc:
+            print(f"{path}: {exc}", file=sys.stderr)
+            failed += 1
+
+    occurrences = Counter(episode["id"] for _, episode in loaded)
+    speaker = None
+    for path, episode in sorted(loaded, key=lambda item: (item[1]["number"], item[1]["id"])):
+        try:
+            if occurrences[episode["id"]] > 1:
+                raise ValueError(f"Duplicate episode ID in batch: {episode['id']}")
+            preflight(episode)
+            if args.validate:
+                print(f"Valid episode and layout: {episode['id']}")
+            else:
+                if speaker is None:
+                    speaker = local_speaker(args)
+                print(f"Producing {episode['number']:03d} · {episode['topic']}", flush=True)
+                render(episode, args, speaker)
+        except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(f"{path}: {exc}", file=sys.stderr)
+            failed += 1
+    if len(paths) > 1:
+        verb = "validated" if args.validate else "rendered"
+        print(f"Batch: {len(paths) - failed}/{len(paths)} {verb}, {failed} failed", flush=True)
+    return int(failed > 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("spec", type=Path)
+    parser.add_argument("spec", type=Path, nargs="*", help="one or more episode specs")
+    parser.add_argument("--all", action="store_true", help="produce every spec in the episode directory")
     parser.add_argument("--validate", action="store_true", help="check data and layout without audio")
     parser.add_argument("--output", type=Path, default=Path("drafts"))
     parser.add_argument("--model", type=Path, default=CACHE / "kokoro-v1.0.onnx")
@@ -177,16 +233,16 @@ def main():
     parser.add_argument("--speed", type=float, default=1.07)
     parser.add_argument("--pronunciations", type=Path)
     args = parser.parse_args()
-    try:
-        episode = load_episode(args.spec)
-        preflight(episode)
-        if args.validate:
-            print(f"Valid episode and layout: {episode['id']}")
-        else:
-            render(episode, args)
-    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-        parser.exit(1, f"reel: {exc}\n")
+    if args.all and args.spec:
+        parser.error("use explicit specs or --all")
+    paths = args.spec
+    if args.all:
+        paths = sorted(path for path in EPISODES.glob("*.json")
+                       if not path.name.endswith(".schema.json"))
+    if not paths:
+        parser.error("no episode specs selected")
+    return run_batch(paths, args)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
