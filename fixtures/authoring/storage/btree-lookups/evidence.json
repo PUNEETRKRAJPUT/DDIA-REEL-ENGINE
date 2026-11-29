@@ -1,0 +1,30 @@
+{
+  "btree": {
+    "title": "PostgreSQL 19: B-Tree Indexes",
+    "url": "https://www.postgresql.org/docs/19/btree.html",
+    "file": "btree.txt",
+    "sha256": "91e68a41809c3e764005558997945e0e25b6cba46ad935dfb11568a0966f411b",
+    "verified_by": "Codex primary-source review"
+  },
+  "index-types": {
+    "title": "PostgreSQL 19: Index Types",
+    "url": "https://www.postgresql.org/docs/19/indexes-types.html",
+    "file": "index-types.txt",
+    "sha256": "00aa323a0b747f6dcd3a34be97290603615cda5ae314ea87719d2c7a86da1d42",
+    "verified_by": "Codex primary-source review"
+  },
+  "ordering": {
+    "title": "PostgreSQL 19: Indexes and ORDER BY",
+    "url": "https://www.postgresql.org/docs/19/indexes-ordering.html",
+    "file": "ordering.txt",
+    "sha256": "8f5a4b88b791d016c8b69e071d46f3b5433fae380c12725886e5b9cec120cd23",
+    "verified_by": "Codex primary-source review"
+  },
+  "explain": {
+    "title": "PostgreSQL 19: Using EXPLAIN",
+    "url": "https://www.postgresql.org/docs/19/using-explain.html",
+    "file": "explain.txt",
+    "sha256": "21bb104658a149b699f2898be9747a13d89e7c3fc7d14e9be1fadba806b7afb7",
+    "verified_by": "Codex primary-source review"
+  }
+}

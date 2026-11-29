@@ -5,9 +5,27 @@
   {"id": "message-redelivery", "topic": "Redelivery after a committed reward", "module": "Event processing"},
   {"id": "transaction-concurrency", "topic": "Why a transaction does not eliminate every concurrency bug", "module": "Transactions", "objective": "Trace two bookings that both read an empty slot at Read Committed and explain how a unique slot constraint prevents a duplicate booking."},
   {"id": "mvcc", "topic": "MVCC and older committed row versions", "module": "Transactions"},
-  {"id": "write-skew", "topic": "Write skew across rows", "module": "Transactions"},
-  {"id": "deadlocks", "topic": "Deadlocks and safe transaction retries", "module": "Transactions"},
-  {"id": "btree-lookups", "topic": "B-tree point and range lookups", "module": "Storage internals"},
+  {
+    "id": "write-skew",
+    "topic": "Write skew across rows",
+    "module": "Transactions",
+    "objective": "Predict how two disjoint row updates can violate a shared invariant at PostgreSQL Repeatable Read, and choose a way to coordinate that invariant.",
+    "production_brief": "At shift handoff, two incident responders each see two people available and turn off their own on-call flag. Show both reads before either write, then two commits and zero available. Replay with all participating writers at Serializable: one transaction fails with SQLSTATE 40001, leaving one responder. A full retry rereads the count and keeps the last responder on call. Compare Serializable retries with a consistently locked roster row acquired before reading the roster at Read Committed, including contention and the need for every writer to follow the protocol. Let the quiz test the invariant on retry or with a third responder."
+  },
+  {
+    "id": "deadlocks",
+    "topic": "Deadlocks and safe transaction retries",
+    "module": "Transactions",
+    "objective": "Trace a two-row lock cycle, distinguish a confirmed deadlock abort from an unknown outcome, and choose a safe transaction retry boundary.",
+    "production_brief": "Two warehouse workers move one unit in opposite directions between bins 7 and 8, starting with ten units each. Trace first locks and staged debits, each blocked second update, then an unpredictable victim, explicit abort/release, survivor completion and a full retry from fresh state. Show 9/11 or 11/9 after the survivor and 10/10 after both operations succeed. Consistent ascending lock order prevents this cycle if every writer follows it, with possible waiting and contention. Reserve automatic retry for a confirmed retryable database failure and keep external effects idempotent or behind a transactional outbox. Use the quiz to predict what happens when both workers lock bin 7 first."
+  },
+  {
+    "id": "btree-lookups",
+    "topic": "B-tree point and range lookups",
+    "module": "Storage internals",
+    "objective": "Trace how a B-tree finds a point key and starts an ordered range, then predict when a broad query can be cheaper with a sequential scan.",
+    "production_brief": "A parcel operations console jumps to parcel 25000 or browses 25000 through 25009, inclusive, on a single-column B-tree. Show an illustrative separator and root-to-leaf descent, then advance through sorted leaf entries to the upper bound. Separate index entries and heap rows; this example selects a column outside the index. If ordering matters use ORDER BY parcel_id. Contrast the narrow query with an export of nearly all records without ORDER BY. Use the local EXPLAIN observations as one example, not a promise about future plans. Have the quiz test where a range spanning leaf pages resumes and explain why depth alone does not predict broad scan cost."
+  },
   {"id": "index-write-cost", "topic": "Why indexes can slow writes", "module": "Storage internals"},
   {"id": "tail-latency", "topic": "Tail latency and misleading averages", "module": "Reliability and performance"},
   {"id": "retry-amplification", "topic": "Retry amplification across services", "module": "Distributed failures"},

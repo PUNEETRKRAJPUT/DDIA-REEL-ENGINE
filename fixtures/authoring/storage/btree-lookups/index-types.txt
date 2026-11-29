@@ -1,0 +1,1 @@
+A PostgreSQL B-tree supports equality and ordered comparisons such as less than, greater than and inclusive bounds. The planner can use it for simple equality and range predicates. An ordinary non-unique B-tree can contain multiple entries for the same lookup key.

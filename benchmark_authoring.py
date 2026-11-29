@@ -53,7 +53,12 @@ REQUIREMENTS = (
 
 
 def context():
-    lesson = next_lesson(read_roadmap(ROADMAP), EPISODES, SLUG)
+    roadmap = read_roadmap(ROADMAP)
+    if (EPISODES / f"{SLUG}.json").is_file():
+        episode = read_json(EPISODES / f"{SLUG}.json")
+        lesson = {**next(row for row in roadmap if row["id"] == SLUG), "number": episode["number"]}
+    else:
+        lesson = next_lesson(roadmap, EPISODES, SLUG)
     return {**lesson, "objective": BRIEF}, load_evidence(MANIFEST)
 
 

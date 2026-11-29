@@ -8,10 +8,10 @@ The structured path uses three separate responses for `script`, `storyboard` and
 
 The compiler requires 150–235 spoken words, a five-part lesson, distinct quiz choices, source excerpts that match the evidence and chronological cue-anchored events. It builds both quiz beats from one question and answer. Flow changes name their currently visible value and apply after the event completes. A wait cannot mutate the entity it is waiting on. A single local correction pass normalizes whitespace and reflows long captions at word boundaries. Other failures stop the stage and leave the original response for diagnosis. Technical equivalence between claims, diagrams and narration is checked independently.
 
-Rehearse one of `mvcc`, `write-skew` or `deadlocks` using the source-reviewed fixture directory. The fixture responses were written locally and the review records are tied to their exact compiled drafts.
+Rehearse `write-skew` or `deadlocks` using the source-reviewed fixture directory. The fixture responses were written locally and the review records are tied to their exact compiled drafts. The historical MVCC fixture remains available using a separate `--episodes-dir` that contains only production specs 001–005.
 
 ```sh
-lesson=mvcc
+lesson=write-skew
 fixture="fixtures/authoring/transactions/$lesson"
 work=drafts/transactions-rehearsal/verified
 for stage in script storyboard verify; do
@@ -34,9 +34,19 @@ Judge scripts on snapshot mechanism, assumptions, story and practical use, expli
 
 ## Controlled series quote
 
+The provisional production profile in `author.py` uses GPT-6.2 Astra High for scripts and GPT-6.2 Sol Medium for storyboards and advisory technical checks. Run `python author.py quote-production` to check the settled ledger and quote the three prepared episodes without loading a key. The quote charges the full output allowance including reasoning and reserves at the highest published cache-write rates. [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
+
+Production schemas enumerate the exact pinned manifest IDs. The script compiler assigns claim IDs in declaration order and updates scene and quiz references together. It rejects duplicates and missing mappings. Storyboards get shorter field limits on split nodes and must pass Pillow's font-metric preflight. The compiler checks before values and requires a visible change at release. Independent technical review still adjudicates the narration, state transitions, source support and quiz before rendering. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+After explicit approval, refresh the private funding/pricing attestation for `launch-007-009` using the current ledger baseline, the $3 increment and the ordered IDs `write-skew`, `deadlocks`, `btree-lookups`. Use a single stable experiment ID and workspace. Each manually activated stage uses the pinned manifest in the corresponding fixture folder. The free exact input count must fall at or below its quoted stage ceiling before a request can be reserved. One dispatch is available for each stage and any unresolved reservation blocks spending. Promote each independently reviewed render into the tracked curriculum before starting the next lesson.
+
+Render with the same experiment ID and `--output drafts/studio-production`, then add the exact validated spec to `episodes/`. Studio displays the technical review and settled authoring cost against that package and spec. Phone playback and publishing use the separate manual review milestones.
+
+### Historical GPT-5.4 mini series
+
 The private series pricing file records the dated model, verified standard rates, project, historical ledger baseline and three approved lesson IDs. Set `max_attempts` to one and cap the funded ledger at the baseline plus at most $3. Run `python author.py quote-series --pricing private/transactions-006-008-pricing.json` offline. Each lesson reserves separate bounds for script, storyboard and verification under the existing $1 reel and $0.50 request limits.
 
-After explicit owner approval, use `--experiment transactions-006-008` with the matching model and policy file on each individually operated stage. Select the exact `--lesson`, use `--activate-api --pricing private/transactions-006-008-pricing.json` in place of `--fixture`, and preserve the same workspace, evidence, project and experiment ID. The stable stage key blocks another dispatch if the request body changes. Unknown request outcomes retain their hold. Each successful response records actual token usage, a separate charge bound and the local validation outcome. Render records elapsed production and rendering times and how many cues changed after compilation. Complete and record independent review before a live render.
+The `transactions-006-008` series stopped after its first stage. The stable stage key blocks another dispatch if the request body changes. Unknown request outcomes retain their hold. Each successful response records actual token usage, a separate charge bound and the local validation outcome. Render records elapsed production and rendering times and how many cues changed after compilation.
 
 ## Offline workflow
 

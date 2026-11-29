@@ -1,0 +1,1 @@
+PostgreSQL plans depend on the query and data statistics. A selective index scan can locate matching entries and fetch the associated table rows. A sequential scan can be cheaper when a large share of rows is required. EXPLAIN reports the chosen plan, and its estimates can vary as data and statistics change.

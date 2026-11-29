@@ -255,8 +255,9 @@ def response_document(payload):
 
 
 class BudgetedClient:
-    def __init__(self, ledger, pricing, transport):
+    def __init__(self, ledger, pricing, transport, *, input_count_cap=None):
         self.ledger, self.pricing, self.transport = ledger, pricing, transport
+        self.input_count_cap = input_count_cap
 
     def request(self, reel_id, stage, messages, *, output_format=None, once=None, effort=None):
         self.pricing.check()
@@ -309,6 +310,8 @@ class BudgetedClient:
                 except (OSError, ValueError, NotSent) as exc:
                     raise AuthoringError(f"Input counting failed before generation: {exc}") from exc
                 input_limit, maximum = self.pricing.counted_bound(counted_input)
+                if self.input_count_cap is not None and counted_input > self.input_count_cap:
+                    raise AuthoringError("Exact input count exceeds the approved stage ceiling")
             else:
                 maximum = self.pricing.maximum
             self.ledger.reserve(request_id, reel_id, maximum, require_known=True)

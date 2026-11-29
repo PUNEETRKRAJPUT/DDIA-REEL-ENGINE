@@ -87,6 +87,16 @@ class CountedModelsTests(TestCase):
                 self.assertEqual(transport.calls, [])
                 self.assertEqual(self.ledger.spent_or_reserved(), 0)
 
+    def test_count_ceiling_for_series_blocks_otherwise_affordable_request(self):
+        transport = CountTransport(1101, self.provider_response())
+        client = BudgetedClient(self.ledger, self.pricing, transport, input_count_cap=1100)
+        with self.assertRaisesRegex(AuthoringError, "approved stage ceiling"):
+            client.request("mvcc", "script", self.prompt, output_format=response_format("script"),
+                           once="approved-stage", effort="high")
+        self.assertEqual(len(transport.counts), 1)
+        self.assertEqual(transport.calls, [])
+        self.assertEqual(self.ledger.spent_or_reserved(), 0)
+
     def test_out_of_bound_usage_keeps_hold_and_blocks_next_dispatch(self):
         for drift in ("input", "reasoning"):
             with self.subTest(drift=drift):

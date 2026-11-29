@@ -1,0 +1,1 @@
+A B-tree can deliver sorted output requested by ORDER BY without a separate sort when the index order matches. PostgreSQL can choose a scan and sort instead, especially when a query must read a large fraction of the table. With ORDER BY and a small LIMIT, a matching index may let the scan stop early. SQL queries without ORDER BY do not guarantee result order.

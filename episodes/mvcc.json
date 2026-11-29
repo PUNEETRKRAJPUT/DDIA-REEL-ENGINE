@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "id": "mvcc",
+  "number": 6,
+  "topic": "MVCC and older committed row versions in Postgres",
+  "cover": "One shipping quote, two prices",
+  "caption": "On the same primary, the same plain select can return a different price. The deciding factor is when Postgres establishes its snapshot.",
+  "objectives": [
+    "Predict which committed rate a plain select sees under Read Committed and Repeatable Read.",
+    "Choose a snapshot scope for a multi-query task and explain its cleanup cost."
+  ],
+  "prerequisites": [
+    "Familiarity with select, begin, and commit."
+  ],
+  "assumptions": [
+    "Each run starts with one committed Harbor rate of twelve dollars.",
+    "The reader uses one transaction, issues no writes, and runs its first select immediately after begin.",
+    "Billing is the only writer. Its commit completes before the second select starts."
+  ],
+  "tradeoffs": [
+    "A transaction-wide view keeps the quote consistent but can omit a newly committed rate.",
+    "A fresh view per statement can pick up a price change between parts of the quote.",
+    "Keeping a snapshot open can postpone removal of row versions it might still see."
+  ],
+  "claims": {
+    "versions": {
+      "text": "A snapshot determines which stored version of the Harbor row is visible.",
+      "sources": [
+        "mvcc"
+      ]
+    },
+    "statement": {
+      "text": "Under Read Committed, the second plain select gets a snapshot that includes billing's intervening commit.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "transaction": {
+      "text": "Under Repeatable Read, the first select in this transaction establishes the snapshot used for both reads.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "cleanup": {
+      "text": "An open snapshot can delay cleanup of the older rate.",
+      "sources": [
+        "vacuum"
+      ]
+    }
+  },
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL 19: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/19/transaction-iso.html"
+    },
+    "mvcc": {
+      "title": "PostgreSQL 19: MVCC Introduction",
+      "url": "https://www.postgresql.org/docs/19/mvcc-intro.html"
+    },
+    "vacuum": {
+      "title": "PostgreSQL 19: Routine Vacuuming",
+      "url": "https://www.postgresql.org/docs/19/routine-vacuuming.html"
+    }
+  },
+  "scenes": [
+    {
+      "label": "Hook",
+      "title": "The mismatched quote",
+      "takeaway": "Two prices on one quote need not mean either read was wrong.",
+      "claims": [
+        "versions",
+        "statement"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "One price in the quote header, another in the breakdown.",
+            "Both reads can be right. Each price fits its snapshot."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Quote header",
+                "value": "$12",
+                "detail": "Harbor rate in the first read’s snapshot",
+                "tone": "info"
+              },
+              {
+                "label": "Quote breakdown",
+                "value": "$15",
+                "detail": "Harbor rate in the second read’s snapshot",
+                "tone": "info"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Setup",
+      "title": "One rate change between reads",
+      "takeaway": "The reader stays on one primary while billing commits a new Harbor rate.",
+      "claims": [
+        "versions",
+        "statement"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The quote builder reads the Harbor rate twice in one transaction.",
+            "It runs the same plain select on the same Postgres primary.",
+            "The first gets twelve dollars. Before the second starts,",
+            "billing changes Harbor to fifteen dollars and commits."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "flow",
+            "signal": "One rate change between reads",
+            "nodes": {
+              "top": {
+                "label": "Postgres primary",
+                "value": "$12",
+                "detail": "Committed Harbor rate",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Quote builder",
+                "value": "Reading",
+                "detail": "Two plain SELECTs on this primary",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Billing",
+                "value": "Only writer",
+                "detail": "Changes the Harbor rate between reads",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 2,
+                "start": 0.06,
+                "end": 0.52,
+                "tone": "good",
+                "label": "First read returns $12",
+                "from": "top",
+                "to": "left",
+                "pending": "Returning the Harbor rate",
+                "updates": {
+                  "left": {
+                    "label": "Quote builder",
+                    "value": "$12",
+                    "detail": "First SELECT result",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 3,
+                "start": 0.12,
+                "end": 0.88,
+                "tone": "info",
+                "label": "Billing commits $15",
+                "from": "right",
+                "to": "top",
+                "pending": "Updating the Harbor rate",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Postgres primary",
+                    "value": "$15",
+                    "detail": "New Harbor rate committed before the second SELECT",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Mechanism",
+      "title": "Read Committed: twelve, then fifteen",
+      "takeaway": "The commit falls between the two statement snapshots.",
+      "claims": [
+        "statement",
+        "versions"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "In Read Committed, each select takes a snapshot when it starts.",
+            "The second sees fifteen dollars: its snapshot includes the commit."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "flow",
+            "signal": "Read Committed: a snapshot per SELECT",
+            "nodes": {
+              "top": {
+                "label": "Postgres primary",
+                "value": "$15 committed",
+                "detail": "Billing committed after SELECT 1 and before SELECT 2",
+                "tone": "info"
+              },
+              "bottom": {
+                "label": "Quote builder",
+                "value": "$12",
+                "detail": "SELECT 1 used its own statement snapshot",
+                "tone": "good"
+              }
+            },
+            "events": [
+              {
+                "cue": 1,
+                "start": 0.04,
+                "end": 0.4,
+                "tone": "info",
+                "label": "SELECT 2 takes a new snapshot",
+                "from": "bottom",
+                "to": "top",
+                "pending": "Starting SELECT 2",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Quote builder",
+                    "value": "Snapshot 2",
+                    "detail": "The new snapshot includes billing’s commit",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.47,
+                "end": 0.92,
+                "tone": "good",
+                "label": "Second read returns $15",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Reading Harbor in snapshot 2",
+                "updates": {
+                  "bottom": {
+                    "label": "Quote builder",
+                    "value": "$12 → $15",
+                    "detail": "First and second SELECT results",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Solution",
+      "title": "Repeatable Read: twelve both times",
+      "takeaway": "Replaying the same events with one snapshot keeps the older rate visible.",
+      "claims": [
+        "transaction",
+        "versions"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Replay those reads and that commit under Repeatable Read.",
+            "The first statement that isn't transaction control fixes the snapshot.",
+            "Here, that's the first select, not begin."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "flow",
+            "signal": "Repeatable Read: when the snapshot starts",
+            "nodes": {
+              "top": {
+                "label": "Reader snapshot",
+                "value": "Not set",
+                "detail": "BEGIN starts the transaction without fixing its snapshot",
+                "tone": "neutral"
+              },
+              "bottom": {
+                "label": "Quote builder",
+                "value": "Repeatable Read",
+                "detail": "Same reads and intervening billing commit",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "cue": 2,
+                "start": 0.08,
+                "end": 0.82,
+                "tone": "good",
+                "label": "First SELECT fixes the snapshot",
+                "from": "bottom",
+                "to": "top",
+                "pending": "Starting the first non-transaction-control statement",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Reader snapshot",
+                    "value": "Set at SELECT 1",
+                    "detail": "Both reads use this snapshot, which sees the $12 rate",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "Postgres keeps multiple versions of the Harbor row.",
+            "That same snapshot still sees twelve dollars on the second read."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "flow",
+            "signal": "Billing commits while the reader keeps its snapshot",
+            "nodes": {
+              "top": {
+                "label": "Postgres primary",
+                "value": "$12",
+                "detail": "Harbor rate before billing commits",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Quote builder",
+                "value": "$12",
+                "detail": "Snapshot from SELECT 1",
+                "tone": "good"
+              },
+              "right": {
+                "label": "Billing",
+                "value": "Writing $15",
+                "detail": "New rate pending",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "from": "right",
+                "to": "top",
+                "cue": 0,
+                "start": 0.1,
+                "end": 0.8,
+                "tone": "info",
+                "status": "committed",
+                "label": "Billing commits $15",
+                "pending": "Writing a new version",
+                "updates": {
+                  "top": {
+                    "label": "Postgres primary",
+                    "value": "$12 and $15",
+                    "detail": "Old version and new committed rate",
+                    "tone": "info"
+                  },
+                  "right": {
+                    "label": "Billing",
+                    "value": "Committed",
+                    "detail": "Harbor rate is now $15",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "left",
+                "cue": 1,
+                "start": 0.09,
+                "end": 0.79,
+                "tone": "good",
+                "label": "Second read returns the older $12",
+                "pending": "Reusing snapshot from SELECT 1",
+                "updates": {
+                  "left": {
+                    "label": "Quote builder",
+                    "value": "$12 → $12",
+                    "detail": "Results of both reads",
+                    "tone": "good"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Tradeoff",
+      "title": "Match the snapshot to the task",
+      "takeaway": "Pick consistency or freshness and keep snapshots short.",
+      "claims": [
+        "transaction",
+        "statement",
+        "cleanup"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Choose Repeatable Read to keep both quote sections consistent.",
+            "Prefer Read Committed when each lookup needs a fresher price.",
+            "Keep snapshots short: versions they might see can't be removed."
+          ],
+          "hold": 0,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Repeatable Read",
+                "value": "Consistent quote",
+                "detail": "One snapshot for both sections",
+                "tone": "good"
+              },
+              {
+                "label": "Read Committed",
+                "value": "Fresher lookups",
+                "detail": "A new snapshot for each SELECT",
+                "tone": "info"
+              },
+              {
+                "label": "Cleanup",
+                "value": "Keep snapshots short",
+                "detail": "Finish the reader's transaction promptly",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "What happens next?",
+      "takeaway": "The first SELECT starts after the commit, so both reads see fifteen dollars.",
+      "claims": [
+        "transaction"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Suppose billing commits after begin but before either select.",
+            "In Repeatable Read, twelve dollars twice or fifteen dollars twice?"
+          ],
+          "hold": 3,
+          "visual": {
+            "type": "quiz",
+            "prompt": "Repeatable Read: commit after BEGIN, before SELECT 1. What rate is read?",
+            "choices": [
+              "Twelve dollars both times",
+              "Fifteen dollars both times"
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Fifteen dollars twice. This time the snapshot starts after the commit."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Repeatable Read: commit after BEGIN, before SELECT 1. What rate is read?",
+            "choices": [
+              "Twelve dollars both times",
+              "Fifteen dollars both times"
+            ],
+            "answer": 1,
+            "explanation": "The first SELECT starts after the commit, so both reads see fifteen dollars."
+          },
+          "hold": 0.65
+        }
+      ]
+    }
+  ]
+}

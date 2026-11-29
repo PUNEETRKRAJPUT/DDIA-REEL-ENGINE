@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
-from author import ledger_usage, series_policy
+from author import ledger_usage, production_quote, series_policy
 from authoring import load_evidence, next_lesson, read_json, require_review, validate_critique
 from authoring_api import AuthoringError, BudgetedClient
 from authoring_v2 import (SCHEMAS, clean_script, compile_critique, compile_episode, narration,
-                          reject_weak_narration, response_format)
+                          reject_weak_narration, response_format, validate_shape)
 from budget import Budget, BudgetError
 from curriculum_progress import ROADMAP, read_roadmap
 from episode import EpisodeError, validate_episode
@@ -29,7 +29,8 @@ class StructuredTests(TestCase):
         self.script = read_json(self.folder / "script.json")
         self.board = read_json(self.folder / "storyboard.json")
         self.evidence = load_evidence(self.folder / "evidence.json")
-        self.lesson = next_lesson(read_roadmap(ROADMAP), selected="mvcc")
+        self.empty_episodes = Path(self.enterContext(TemporaryDirectory()))
+        self.lesson = next_lesson(read_roadmap(ROADMAP), self.empty_episodes, selected="mvcc")
 
     def compile(self):
         return compile_episode(self.script, self.board, self.lesson, self.evidence)
@@ -81,12 +82,66 @@ class StructuredTests(TestCase):
         with self.assertRaisesRegex(AuthoringError, "requesting entity"):
             self.compile()
 
+    def test_production_references_are_manifest_scoped_and_claims_are_canonical(self):
+        script = self.script
+        aliases = {}
+        for count, claim in enumerate(script["claims"], start=10):
+            aliases[claim["id"]] = f"claim-{count}"
+            claim["id"] = aliases[claim["id"]]
+        for scene in script["scenes"]:
+            scene["claims"] = [aliases[key] for key in scene["claims"]]
+        script["quiz"]["claim"] = aliases[script["quiz"]["claim"]]
+        schema = response_format("script", self.evidence)["schema"]
+        validate_shape(script, "script", schema)
+        clean, metrics = clean_script(script, self.evidence, canonical_claims=True)
+        self.assertEqual([claim["id"] for claim in clean["claims"]],
+                         [f"claim-{i:02d}" for i in range(1, len(aliases) + 1)])
+        self.assertNotEqual(script["quiz"]["claim"], clean["quiz"]["claim"])
+        self.assertFalse(metrics["normalizations"])
+        board_episode, _ = compile_episode(clean, self.board, self.lesson, self.evidence)
+        self.assertEqual(set(board_episode["claims"]), {claim["id"] for claim in clean["claims"]})
+        critique = response_format("verify", self.evidence, claim_ids=board_episode["claims"])["schema"]
+        props = critique["properties"]["claims"]["items"]["properties"]
+        self.assertEqual(set(props["id"]["enum"]), set(board_episode["claims"]))
+        citation = script["claims"][0]["evidence"][0]
+        citation["source"] = self.evidence[citation["source"]]["url"]
+        with self.assertRaisesRegex(AuthoringError, "source"):
+            validate_shape(script, "script", schema)
+        script["quiz"]["claim"] = "claim-24"
+        with self.assertRaisesRegex(AuthoringError, "defined and used"):
+            clean_script(clean | {"quiz": script["quiz"]}, self.evidence, canonical_claims=True)
+
+    def test_production_layout_requires_character_and_pixel_fit(self):
+        flow = self.board["beats"][2]
+        slot = next(node for node in flow["nodes"] if node["slot"] in ("left", "right"))
+        old_value = slot["card"]["value"]
+        slot["card"]["value"] = "W" * 16
+        schema = response_format("storyboard", self.evidence)["schema"]
+        with self.assertRaises(AuthoringError):
+            validate_shape(self.board, "storyboard", schema)
+        slot["card"]["value"] = "W" * 15
+        for event in flow["events"]:
+            for change in event["changes"]:
+                if change["slot"] == slot["slot"] and change["before"] == old_value:
+                    change["before"] = slot["card"]["value"]
+                    break
+        validate_shape(self.board, "storyboard", schema)
+        with self.assertRaisesRegex(ValueError, "Text does not fit"):
+            self.compile()
+
+    def test_lock_release_requires_a_visible_state_change(self):
+        event = self.board["beats"][2]["events"][0]
+        event["outcome"] = "released"
+        event["changes"] = []
+        with self.assertRaisesRegex(AuthoringError, "lock release must show"):
+            self.compile()
+
     def test_three_original_fixtures_compile_with_separate_digest_bound_reviews(self):
         for number, slug in enumerate(("mvcc", "write-skew", "deadlocks"), 6):
             with self.subTest(slug=slug):
                 folder = FIXTURES / slug
                 evidence = load_evidence(folder / "evidence.json")
-                lesson = next_lesson(read_roadmap(ROADMAP), selected=slug)
+                lesson = next_lesson(read_roadmap(ROADMAP), self.empty_episodes, selected=slug)
                 episode, metrics = compile_episode(read_json(folder / "script.json"),
                                                    read_json(folder / "storyboard.json"), lesson, evidence)
                 self.assertEqual((episode["id"], episode["number"]), (slug, number))
@@ -118,6 +173,12 @@ class StructuredTests(TestCase):
 
 
 class SeriesTests(TestCase):
+    def test_production_bound_counts_reasoning_and_maximum_cache_price(self):
+        quote = production_quote()
+        self.assertEqual(quote, {"script": 422180, "storyboard": 105545, "verify": 95190})
+        self.assertLess(sum(quote.values()), 1_000_000)
+        self.assertLess(sum(quote.values()) * 3, 3_000_000)
+
     def test_same_experiment_stage_caches_and_changed_input_cannot_charge(self):
         with TemporaryDirectory() as temporary:
             ledger = Budget(Path(temporary) / "ledger.sqlite")

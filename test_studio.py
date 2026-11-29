@@ -118,6 +118,28 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["result"], "Accepted · 24/30")
         self.assertNotIn("request_id", result["rows"][0])
 
+    def test_studio_production_cost_and_review_follow_exact_package(self):
+        canonical = self.root / "drafts" / "studio-production" / SLUG
+        shutil.copytree(self.package, canonical)
+        review = {"spec_sha256": spec_digest(self.episode), "decision": "approved",
+                  "example_animation_and_quiz": "Checked with PostgreSQL.", "claim_notes": {}}
+        write_json(canonical / "technical-review.json", review)
+        cost = {
+            "package_sha256": spec_digest(self.client.get(EPISODE).json()["package"]["quality"]["provenance"]),
+            "spec_sha256": spec_digest(self.episode), "review_sha256": spec_digest(review),
+            "mode": "live", "live_cost_upper_microdollars": 6666,
+            "stages": [{"stage": "script", "model": "gpt-6.2-astra", "effort": "high", "microdollars": 6666}],
+        }
+        write_json(canonical / "authoring-cost.json", cost)
+        package = self.client.get(EPISODE).json()["package"]
+        self.assertEqual(package["collection"], "studio")
+        self.assertEqual(package["authoring"]["cost"]["live_cost_upper_microdollars"], 6666)
+        self.assertEqual(package["technical_review"]["example_animation_and_quiz"], "Checked with PostgreSQL.")
+        write_json(canonical / "technical-review.json", {**review, "example_animation_and_quiz": "Changed"})
+        self.assertIsNone(self.client.get(EPISODE).json()["package"]["technical_review"])
+        write_json(canonical / "authoring-cost.json", {**cost, "package_sha256": "stale"})
+        self.assertNotIn("cost", self.client.get(EPISODE).json()["package"]["authoring"])
+
     def test_host_origin_intent_and_typed_job_requests(self):
         self.assertEqual(self.client.get("/", headers={"Host": "elsewhere.invalid:8765"}).status_code, 400)
         body = {"action": "render", "episodes": [SLUG]}

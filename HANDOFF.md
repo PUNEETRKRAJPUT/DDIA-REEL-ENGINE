@@ -1,5 +1,27 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## MVCC promoted and launch tranche prepared
+
+**006 MVCC is the sixth tracked production spec.** Promoted the stronger, independently reviewed Astra High lesson about two prices in one quote. Checked the selected script hash, the advisory review scope, the final independent review digest and all passing media artifact hashes before promotion. The tracked spec digest is `99989aa624252a3e3b53061f52a4756acb5e971c56cc757831539b41b16d1361`. The local Studio package digest is `eae89bf1e4365221c1281d2302c2a6a3371fb0905abe7f95728def954d78d92a`.
+
+[MVCC in ReelEngine Studio](http://127.0.0.1:8765/#/episode/mvcc/studio) shows the script, storyboard, sources, video, cover, subtitles, media report, independent technical review and three settled stage costs totaling **$0.158476**. Broader MVCC experimentation accounts for **$0.291920** in the ledger across all runs. The promoted package reuses the 78.00-second export with 19 captions and 8/8 media checks. It inherits the prior sampled-frame review. Continuous listening and phone playback remain open, and publication stays manual.
+
+Provisional authoring is Astra High for scripts and Sol Medium for storyboards and advisory checks. The new schemas enumerate manifest IDs and the script compiler assigns canonical claim IDs. Shorter field limits catch common overflow before compilation, and the existing Pillow preflight checks actual text widths. State checks require current before values and a visible change on release. Independent source review still adjudicates claims, animation and quiz. Heart at 0.98× and the Beyond / CRUD identity carry forward.
+
+| Episode | Prepared lesson | Local PostgreSQL 18.7 result |
+| --- | --- | --- |
+| 007 Write Skew | The final responder stays on call after a Serializable retry rereads the shared roster. Compare retries with a shared row-lock protocol. | Both disjoint writes committed at Repeatable Read and left zero available. Serializable returned `40001` for one transaction and left one available. |
+| 008 Deadlocks | Follow opposite bin transfers from staged debits through a wait cycle, rollback and retry. Compare consistent lock order with waiting. | One request received `40P01`. The survivor left balances 11 and 9. A full retry restored both to 10. |
+| 009 B-tree Lookups | A parcel console descends to one key or starts at the lower bound and follows ordered leaves. An unordered bulk export illustrates the selectivity trade-off. | Equality and the ten-row ordered range used `parcels_lookup`. The 49,000-of-50,000 unordered range used a sequential scan. |
+
+Briefs are in `curriculum/roadmap.json`. Write Skew and Deadlocks use the existing pinned transaction evidence and network-isolated reproduction. B-tree has new primary-source notes and `fixtures/authoring/storage/btree-lookups/reproduce.sql`. Query plans are observations from this fixture. [Isolation](https://www.postgresql.org/docs/19/transaction-iso.html) · [Deadlocks](https://www.postgresql.org/docs/19/explicit-locking.html#LOCKING-DEADLOCKS) · [Retry handling](https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html) · [B-tree implementation](https://www.postgresql.org/docs/19/btree.html) · [Using EXPLAIN](https://www.postgresql.org/docs/19/using-explain.html)
+
+`python author.py quote-production` computes **$1.868745** in worst-case reservations for nine requests if all input counts fit. Per-stage ceilings are $0.422180 for script, $0.105545 for storyboard and $0.095190 for advisory verification, or $0.622915 per episode. Proposed owner authorization is **up to $3 incremental**. The ledger holds **$0.351607** settled, **$4.648393** remaining and zero unresolved reservations. The $0.50/request, $1/episode and $5 pilot caps remain in place. Requests cannot be retried under this scope. [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
+
+All **74 tests** and all **six tracked production layouts** passed. An offline Deadlocks fixture replay passed the new strict script, storyboard and advisory payload checks, using deterministic claim IDs. Schema-compatible provider output and first-attempt quality remain unmeasured for the new profile. Existing offline Write Skew and Deadlocks packages remain available in Studio.
+
+**Awaiting explicit approval for `launch-007-009`.** This milestone used zero new API requests and zero additional spend. The tranche scope remains inactive.
+
 ## GPT-6.2 MVCC quality benchmark
 
 **Selected Astra at high effort for the MVCC script, then Sol at medium effort for storyboard translation and advisory verification.** The same objective, source bundle, prompt, strict output schema and 8,192-token generation allowance were used for all four script trials. The educational review scored masked scripts on mechanism, assumptions, story and production use, trade-offs, animation readiness, and retrieval or transfer. It evaluated one script per setting. [Astra model card](https://developers.openai.com/api/docs/models/gpt-6.2-astra) · [Sol model card](https://developers.openai.com/api/docs/models/gpt-6.2-sol)

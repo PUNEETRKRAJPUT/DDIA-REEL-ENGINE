@@ -263,6 +263,8 @@ function costReport(pack) {
     <div><dt>Authoring record</dt><dd>${author ? author.mode === "fixture" ? "Offline fixture" : pretty(author.mode) : "Unavailable"}</dd></div>
     <div><dt>Recorded live authoring cost</dt><dd>${money(author?.live_cost_upper_microdollars)}</dd></div>
     <div><dt>Render and audit</dt><dd>${author?.render_seconds == null ? "Unavailable" : elapsed(author.render_seconds)}</dd></div>
+    ${(author?.stages || []).map((stage) => `<div><dt>${txt(pretty(stage.stage))} · ${txt(stage.model)} ${txt(stage.effort)}</dt>
+      <dd>${money(stage.microdollars)}</dd></div>`).join("")}
   </dl>`;
 }
 
@@ -299,8 +301,8 @@ function references(episode, pack) {
       <small>${(claim.sources || []).map((id) => txt(entries.sources[id]?.title || id)).join(" · ")}</small></li>`).join("")}</ul>`;
 }
 function technicalReview(pack) {
-  const review = pack?.offline_technical_review;
-  return review ? `<div class="evidence"><strong>Independent offline source review</strong>
+  const review = pack?.technical_review;
+  return review ? `<div class="evidence"><strong>Independent technical review</strong>
     <p>${txt(review.example_animation_and_quiz)}</p>${textList(Object.values(review.claim_notes || {}))}</div>` :
     empty("No separate technical review record is available for this rendition.");
 }

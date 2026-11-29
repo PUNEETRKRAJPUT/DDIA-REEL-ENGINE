@@ -155,7 +155,8 @@ class Catalog:
             except (OSError, ValueError):
                 continue
             links[key] = f"/media/{collection}/{slug}/{key}"
-        authoring = self.authoring_info(slug, collection) if details or collection == "offline" else {}
+        authoring = (self.authoring_info(slug, collection, state.get("package_sha256"))
+                     if details or collection == "offline" else {})
         result = {
             "id": slug, "collection": collection, "label": label, "lineage": lineage,
             "topic": episode["topic"] if episode else slug.replace("-", " "),
@@ -163,7 +164,8 @@ class Catalog:
             "duration": quality.get("duration_seconds"), "assets": links,
             "modified": timestamp(video), "media_pass": quality.get("media_pass") is True,
             "reviewable": lineage in ("production", "offline") and "package_sha256" in state,
-            "offline_technical_review": authoring.get("technical_review"),
+            "technical_review": authoring.get("technical_review"),
+            "offline_technical_review": authoring.get("technical_review") if lineage == "offline" else None,
             "spec_matches": episode is not None and isinstance(provenance, dict)
             and provenance.get("spec_sha256") == spec_digest(episode),
             **state,
@@ -175,20 +177,32 @@ class Catalog:
                           caption=text.read_text(encoding="utf-8") if text.is_file() else "")
         return result
 
-    def authoring_info(self, slug, collection=None):
+    def authoring_info(self, slug, collection=None, package_digest=None):
         paths = []
         if collection and COLLECTIONS[collection][3]:
             paths.append(COLLECTIONS[collection][3])
         if slug == "transaction-concurrency":
             paths.append("drafts/live-experiment")
-        info = {}
+        info, cost = {}, {}
+        if collection == "studio" and package_digest:
+            path = self.package_path(collection, slug).relative_to(self.root)
+            record = read_object(self.fixed(path / "authoring-cost.json"))
+            digest = spec_digest(self.episode(slug, collection))
+            if record.get("package_sha256") == package_digest and record.get("spec_sha256") == digest:
+                cost = record
+                review = read_object(self.fixed(path / "technical-review.json"))
+                if (review.get("spec_sha256") == digest and review.get("decision") == "approved"
+                        and record.get("review_sha256") == spec_digest(review)):
+                    info["technical_review"] = {key: review.get(key) for key in
+                                                ("claim_notes", "example_animation_and_quiz")}
         for path in dict.fromkeys(paths):
-            cost = read_object(self.fixed(f"{path}/{slug}/authoring-cost.json"))
             if cost:
-                keys = ("mode", "live_cost_upper_microdollars", "render_seconds", "editorial_cues_touched",
-                        "live_requests_for_successful_stages", "final_spoken_words", "first_attempt_metrics")
-                info["cost"] = {key: cost[key] for key in keys if key in cost}
                 break
+            cost = read_object(self.fixed(f"{path}/{slug}/authoring-cost.json"))
+        if cost:
+            keys = ("mode", "live_cost_upper_microdollars", "render_seconds", "editorial_cues_touched",
+                    "live_requests_for_successful_stages", "final_spoken_words", "first_attempt_metrics", "stages")
+            info["cost"] = {key: cost[key] for key in keys if key in cost}
         if collection in ("offline", "rehearsal"):
             fixture = f"fixtures/authoring/transactions/{slug}"
             review = read_object(self.fixed(f"{fixture}/review.json"))
