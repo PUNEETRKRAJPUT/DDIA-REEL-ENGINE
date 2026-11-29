@@ -1,0 +1,1 @@
+If a connection terminates while a transaction is still open, PostgreSQL rolls that open transaction back. The backend can finish processing a command before it discovers the lost connection. A client that sent COMMIT and never got the outcome cannot infer whether the server committed or the transaction was still open when the connection ended.

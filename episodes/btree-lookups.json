@@ -1,0 +1,610 @@
+{
+  "version": 1,
+  "id": "btree-lookups",
+  "number": 9,
+  "topic": "B-tree point and range lookups",
+  "cover": "One descent for ten parcel IDs",
+  "caption": "Trace a parcel lookup from root to heap, then see what changes when the console asks for a range instead of one ID.",
+  "objectives": [
+    "Trace an equality lookup through a separator to a leaf entry and its heap row.",
+    "Trace an inclusive range across linked leaf pages and distinguish scan order from guaranteed result order.",
+    "Explain why tree depth alone cannot predict the cheaper plan for a broad export."
+  ],
+  "prerequisites": [
+    "Familiarity with SQL equality filters, BETWEEN and ORDER BY."
+  ],
+  "assumptions": [
+    "The B-tree indexes only parcel_id. The console selects status, which is stored in the heap and is not in the index.",
+    "Each ID from 25000 through 25009 occurs once. The separator and leaf boundary are illustrative.",
+    "The local EXPLAIN plans are hypothetical examples, not predictions for another database."
+  ],
+  "tradeoffs": [
+    "A narrow index scan locates a few entries and fetches their heap rows. For an export of nearly every row, a sequential scan can cost less.",
+    "A matching index can supply the requested order, but the console must use ORDER BY parcel_id if it requires that order."
+  ],
+  "claims": {
+    "claim-01": {
+      "text": "A B-tree supports both an exact ID lookup and a range with inclusive bounds.",
+      "sources": [
+        "index-types"
+      ]
+    },
+    "claim-02": {
+      "text": "The lookup descends from the root through any internal pages to the relevant leaf.",
+      "sources": [
+        "btree"
+      ]
+    },
+    "claim-03": {
+      "text": "In this ID-only index scan, the matching leaf entry identifies the heap row to fetch for status.",
+      "sources": [
+        "btree",
+        "explain"
+      ]
+    },
+    "claim-04": {
+      "text": "After locating the start of an ordered range, the scan can continue onto the next leaf without descending again.",
+      "sources": [
+        "btree"
+      ]
+    },
+    "claim-05": {
+      "text": "The console needs ORDER BY parcel_id to guarantee ID order, even when the index can supply that order.",
+      "sources": [
+        "ordering"
+      ]
+    },
+    "claim-06": {
+      "text": "Tree depth does not account for the heap rows fetched after descent; a sequential scan can be cheaper for a broad export.",
+      "sources": [
+        "explain"
+      ]
+    },
+    "claim-07": {
+      "text": "A local EXPLAIN reports a plan for the current query and conditions, not a promise about future plans.",
+      "sources": [
+        "explain"
+      ]
+    }
+  },
+  "sources": {
+    "btree": {
+      "title": "PostgreSQL 19: B-Tree Indexes",
+      "url": "https://www.postgresql.org/docs/19/btree.html"
+    },
+    "explain": {
+      "title": "PostgreSQL 19: Using EXPLAIN",
+      "url": "https://www.postgresql.org/docs/19/using-explain.html"
+    },
+    "index-types": {
+      "title": "PostgreSQL 19: Index Types",
+      "url": "https://www.postgresql.org/docs/19/indexes-types.html"
+    },
+    "ordering": {
+      "title": "PostgreSQL 19: Indexes and ORDER BY",
+      "url": "https://www.postgresql.org/docs/19/indexes-ordering.html"
+    }
+  },
+  "scenes": [
+    {
+      "label": "Hook",
+      "title": "Jump to one parcel",
+      "takeaway": "The dispatcher has one exact ID and wants its status.",
+      "claims": [
+        "claim-01"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A dispatcher wants the status of parcel twenty-five thousand.",
+            "How does Postgres jump there?"
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Exact lookup",
+                "value": "parcel_id = 25000",
+                "detail": "The dispatcher wants this parcel’s status.",
+                "tone": "info"
+              },
+              {
+                "label": "Lookup goal",
+                "value": "Read parcel status",
+                "detail": "Find the row for the dispatcher",
+                "tone": "neutral"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Setup",
+      "title": "Compare at the root",
+      "takeaway": "At a separator of 30000, the search for 25000 takes the lower branch.",
+      "claims": [
+        "claim-02"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The B-tree indexes only parcel ID.",
+            "Say the root uses thirty thousand as a separator."
+          ],
+          "hold": 0.3,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "B-tree index",
+                "value": "parcel_id only",
+                "detail": "Status is stored in the heap.",
+                "tone": "info"
+              },
+              {
+                "label": "Root separator",
+                "value": "30000",
+                "detail": "Compare the lookup ID, 25000, here.",
+                "tone": "neutral"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Our ID is smaller, so take the lower branch.",
+            "In this sketch, a child page points to the target leaf."
+          ],
+          "hold": 0.3,
+          "visual": {
+            "type": "flow",
+            "signal": "Follow the lower branch",
+            "nodes": {
+              "top": {
+                "label": "Root",
+                "value": "25000 < 30000",
+                "detail": "Compare with the separator",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Child page",
+                "value": "Lower branch",
+                "detail": "Not visited",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Child’s leaf",
+                "value": "Not reached",
+                "detail": "Below the child page",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.15,
+                "end": 0.85,
+                "tone": "info",
+                "label": "25000 takes the lower branch",
+                "from": "top",
+                "to": "left",
+                "pending": "Follow the lower branch",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Child page",
+                    "value": "Child reached",
+                    "detail": "25000 routes here",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.18,
+                "end": 0.88,
+                "tone": "good",
+                "label": "The child points to the target leaf",
+                "from": "left",
+                "to": "right",
+                "pending": "Follow the child’s pointer",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Child’s leaf",
+                    "value": "Leaf reached",
+                    "detail": "Find 25000 here",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Mechanism",
+      "title": "Find the entry, then fetch the status",
+      "takeaway": "The leaf identifies the row; the heap supplies the status.",
+      "claims": [
+        "claim-03",
+        "claim-04"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The matching entry points to a heap row. Fetch that row for the status.",
+            "For a range starting at the same ID, descend just once."
+          ],
+          "hold": 0.3,
+          "visual": {
+            "type": "flow",
+            "signal": "The index locates the row; the heap supplies status",
+            "nodes": {
+              "top": {
+                "label": "Index leaf",
+                "value": "Entry 25000",
+                "detail": "Contains a heap row reference",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Heap",
+                "value": "Not fetched",
+                "detail": "Stores status",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Console",
+                "value": "Requested",
+                "detail": "Parcel 25000",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.08,
+                "end": 0.45,
+                "tone": "info",
+                "label": "Fetch the referenced heap row",
+                "from": "top",
+                "to": "left",
+                "pending": "Follow the heap row reference",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Heap",
+                    "value": "At depot",
+                    "detail": "Illustrative status",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.5,
+                "end": 0.94,
+                "tone": "good",
+                "label": "Return the status from the heap",
+                "from": "left",
+                "to": "right",
+                "pending": "Send status to the console",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Console",
+                    "value": "At depot",
+                    "detail": "From the heap row",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.14,
+                "end": 0.9,
+                "tone": "info",
+                "label": "For the range, descend once to 25000",
+                "from": "right",
+                "to": "top",
+                "pending": "Locate the range’s lower bound",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Index leaf",
+                    "value": "Range starts at 25000",
+                    "detail": "One descent to the starting entry",
+                    "tone": "info"
+                  },
+                  "left": {
+                    "label": "Heap",
+                    "value": "New rows",
+                    "detail": "Fetch each status",
+                    "tone": "neutral"
+                  },
+                  "right": {
+                    "label": "Console",
+                    "value": "Browse",
+                    "detail": "New query",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Solution",
+      "title": "Browse 25000 through 25009, inclusive",
+      "takeaway": "Walk to the upper bound. Use ORDER BY parcel_id to require ID order.",
+      "claims": [
+        "claim-01",
+        "claim-04",
+        "claim-05"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Walk the sorted entries, following leaf links as needed.",
+            "Include twenty-five thousand nine, but don't return any larger ID.",
+            "Use order by parcel ID if the console needs that order."
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "flow",
+            "signal": "Walk linked leaves from 25000 through 25009",
+            "nodes": {
+              "top": {
+                "label": "Browse output",
+                "value": "Scanning",
+                "detail": "Illustrative ordered index walk",
+                "tone": "warn"
+              },
+              "left": {
+                "label": "Leaf excerpt",
+                "value": "5 hits",
+                "detail": "25000–25004",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Next excerpt",
+                "value": "5 hits",
+                "detail": "25005–25009",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.35,
+                "end": 0.92,
+                "tone": "info",
+                "label": "Follow the leaf link after 25004",
+                "from": "left",
+                "to": "right",
+                "pending": "Walk the first leaf",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Next excerpt",
+                    "value": "At 25005",
+                    "detail": "No new descent",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.16,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Last returned ID: 25009",
+                "from": "right",
+                "to": "top",
+                "pending": "Scan to the inclusive upper bound",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Next excerpt",
+                    "value": "At 25009",
+                    "detail": "Upper bound included",
+                    "tone": "good"
+                  },
+                  "top": {
+                    "label": "Browse output",
+                    "value": "25000–25009",
+                    "detail": "Inclusive result bounds",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.14,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Require ID order explicitly",
+                "from": "right",
+                "to": "top",
+                "pending": "Add ORDER BY parcel_id",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Browse output",
+                    "value": "ORDER BY parcel_id",
+                    "detail": "Guarantees requested ID order",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Tradeoff",
+      "title": "Export nearly the whole table",
+      "takeaway": "A short descent does not make a large set of heap fetches cheap.",
+      "claims": [
+        "claim-06",
+        "claim-07"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Suppose local EXPLAIN shows an index scan for that browse.",
+            "For an export of nearly every row without order by,",
+            "it shows a sequential scan instead."
+          ],
+          "hold": 0.3,
+          "visual": {
+            "type": "flow",
+            "signal": "Different queries can get different plans",
+            "nodes": {
+              "top": {
+                "label": "Local EXPLAIN",
+                "value": "Example plans",
+                "detail": "Plan depends on data and statistics",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Browse",
+                "value": "10 IDs",
+                "detail": "ORDER BY parcel_id",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Export",
+                "value": "49,000 IDs",
+                "detail": "No ORDER BY",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.11,
+                "end": 0.85,
+                "tone": "info",
+                "label": "The ordered ten-row browse uses the index",
+                "from": "top",
+                "to": "left",
+                "pending": "Plan the 25000–25009 query",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Browse",
+                    "value": "Index Scan",
+                    "detail": "25000–25009, ordered",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.09,
+                "end": 0.83,
+                "tone": "good",
+                "label": "The unordered export uses a sequential scan",
+                "from": "top",
+                "to": "right",
+                "pending": "Plan the 1–49,000 export",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Export",
+                    "value": "Seq Scan",
+                    "detail": "Most rows are needed",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "Depth tells you how far to descend, not how many heap rows to fetch.",
+            "Reading the table straight through can cost less.",
+            "Plans can change with the data and statistics."
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Tree depth",
+                "value": "How far you descend",
+                "detail": "Does not count heap row fetches",
+                "tone": "info"
+              },
+              {
+                "label": "Broad export",
+                "value": "Seq Scan can cost less",
+                "detail": "Read the table straight through",
+                "tone": "good"
+              },
+              {
+                "label": "Plan choice",
+                "value": "Can change",
+                "detail": "Depends on the query, data, and statistics",
+                "tone": "neutral"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "What happens next?",
+      "takeaway": "The chosen index scan descends once, then follows leaf links.",
+      "claims": [
+        "claim-04"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A forward index scan spans three leaves.",
+            "How many times does it descend from the root?"
+          ],
+          "hold": 2.5,
+          "visual": {
+            "type": "quiz",
+            "prompt": "This scan spans three leaves. How many root descents?",
+            "choices": [
+              "Once at the lower bound",
+              "Once for every leaf"
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Once, to reach the lower bound.",
+            "Then it follows two links to reach the other leaves."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "This scan spans three leaves. How many root descents?",
+            "choices": [
+              "Once at the lower bound",
+              "Once for every leaf"
+            ],
+            "answer": 0,
+            "explanation": "The chosen index scan descends once, then follows leaf links."
+          }
+        }
+      ]
+    }
+  ]
+}

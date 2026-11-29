@@ -1,5 +1,37 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## Launch tranche 007–009
+
+Ran the approved `launch-007-009` scope with Astra High for scripts and Sol Medium for storyboards and advisory verification. Nine requests settled at **$0.627110** total, based on provider-reported token usage and verified Standard rates. There were **zero paid retries** and zero unresolved reservations. The pilot ledger now shows **$0.978717** settled and **$4.021283** remaining. The tranche is closed and its private activation file has been archived. [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
+
+### First attempts and editorial work
+
+| Episode | Script gate | Storyboard gate | Advisory gate | Settled authoring |
+| --- | --- | --- | --- | ---: |
+| [007 Write Skew](http://127.0.0.1:8765/#/episode/write-skew/studio) | Passed untouched | Passed | All 5 claims supported | $0.194172 |
+| [008 Deadlocks and Safe Transaction Retries](http://127.0.0.1:8765/#/episode/deadlocks/studio) | Passed untouched | Passed | 7 supported, 1 uncertain on the lost reply | $0.224427 |
+| [009 B-tree Lookups](http://127.0.0.1:8765/#/episode/btree-lookups/studio) | Passed after one deterministic cue split | Failed card-count and font-fit checks | All 7 claims supported after the layout repair | $0.208511 |
+
+The original paid payloads and receipts are preserved under `drafts/launch-007-009/live/`. Two of three storyboards passed the first complete structural check. All episodes needed local production edits. Write Skew distinguishes staged flags from the committed count, adds the Serializable replay and makes the roster lock wait, release and recount legible. Deadlocks clarifies the abort, lock handoff, missing reply and alert deduplication. B-tree adds the missing hook card, shortens split-card labels, separates a point lookup from a new range, stages the plan comparison, and tests a three-leaf scan in the final quiz. The Pillow, Heart 0.98× and Beyond / CRUD configuration is unchanged.
+
+### Independent technical evidence
+
+- **Write Skew:** PostgreSQL 18.7 reproduced two disjoint commits leaving zero responders at Repeatable Read. Serializable left one responder after a `40001`. An independent retry saw one and kept the final responder available. The shared lock variant waited, then a separate Read Committed statement saw the updated roster. A three-responder test confirmed the quiz's conditional sign-off. [Transaction isolation](https://www.postgresql.org/docs/19/transaction-iso.html) · [Explicit locking](https://www.postgresql.org/docs/19/explicit-locking.html)
+- **Deadlocks:** The illustrated victim received `40P01`. The survivor committed balances of 9 and 11, and a full retry restored both to 10. In the ordered version the second writer waited on bin 7 before both committed. Sol's original uncertain verdict remains intact. The revised spec adds evidence for the distinction between a confirmed abort and an unobserved COMMIT outcome. A separate lookup saw no move ID while the transaction was in flight and saw both the ID and the stock update after commit. Disconnecting with an open transaction exposed neither change. The database experiment checked those outcomes directly. The lost-reply packet is illustrated in the video. A separate local fact-check and exact-spec review approved the revised candidate after the original live gate rejected it. [Deadlocks](https://www.postgresql.org/docs/19/explicit-locking.html#LOCKING-DEADLOCKS) · [Retry handling](https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html) · [Message flow](https://www.postgresql.org/docs/19/protocol-flow.html) · [COMMIT](https://www.postgresql.org/docs/19/sql-commit.html)
+- **B-tree:** The exact and ordered ten-key queries used an Index Scan. The unordered query covering 49,000 of 50,000 rows chose a Seq Scan. The illustrated separators and leaf boundaries differ from the physical test index. `pageinspect` located boundaries between keys 366/367 and 732/733. The ordered 364–735 test crossed all three leaves and reported 372 rows with one index search. [B-tree implementation](https://www.postgresql.org/docs/19/btree.html) · [Index ordering](https://www.postgresql.org/docs/19/indexes-ordering.html) · [Using EXPLAIN](https://www.postgresql.org/docs/19/using-explain.html)
+
+### Final packages
+
+| Episode | Runtime | Captions | Exact ASR matches | Final render and audit | Total render time | Elapsed from first stage | Cues touched versus provider |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 007 | 76.8 s | 21 | 159/174 | 47.06 s | 103.34 s | 892.75 s | 7 |
+| 008 | 78.8 s | 18 | 180/189 | 60.54 s | 128.47 s | 549.26 s | 2 |
+| 009 | 75.2 s | 21 | 186/195 | 58.27 s | 58.27 s | 463.83 s | 7 |
+
+Elapsed times include generation, technical checks, editing and rendering. Work overlapped across episodes, and the tranche took 20 minutes 22 seconds from its first stage to its last verified render. “Cues touched” counts both rewrites and caption-boundary changes. The ledger recorded 28,520 input tokens and 23,276 output tokens across the nine requests, with reasoning included in output. Detailed receipts, separate advisory and local review records, rendered-frame samples and aggregate metrics are in `drafts/launch-007-009/`. The aggregate report is `launch-report.json`.
+
+All 74 tests passed, all nine tracked specs passed schema and layout, and each new package passed 8/8 media checks. Studio serves the tracked script, video, cover, subtitles, sources, independent review and stage costs for all three. The export samples showed distinct prediction and reveal states. A second local speech decode recovered the rephrased Deadlocks instruction to suppress duplicates and the main B-tree terminology. It transcribed “write skew” as the homophone “right skew” after the narration polish, while the captions and graphics carry the correct spelling. Continuous listening and phone playback remain open before manual publication.
+
 ## MVCC promoted and launch tranche prepared
 
 **006 MVCC is the sixth tracked production spec.** Promoted the stronger, independently reviewed Astra High lesson about two prices in one quote. Checked the selected script hash, the advisory review scope, the final independent review digest and all passing media artifact hashes before promotion. The tracked spec digest is `99989aa624252a3e3b53061f52a4756acb5e971c56cc757831539b41b16d1361`. The local Studio package digest is `eae89bf1e4365221c1281d2302c2a6a3371fb0905abe7f95728def954d78d92a`.
@@ -20,7 +52,7 @@ Briefs are in `curriculum/roadmap.json`. Write Skew and Deadlocks use the existi
 
 All **74 tests** and all **six tracked production layouts** passed. An offline Deadlocks fixture replay passed the new strict script, storyboard and advisory payload checks, using deterministic claim IDs. Schema-compatible provider output and first-attempt quality remain unmeasured for the new profile. Existing offline Write Skew and Deadlocks packages remain available in Studio.
 
-**Awaiting explicit approval for `launch-007-009`.** This milestone used zero new API requests and zero additional spend. The tranche scope remains inactive.
+At this staging milestone the tranche was inactive and incurred zero spend. The approved execution and reconciled ledger appear above.
 
 ## GPT-6.2 MVCC quality benchmark
 

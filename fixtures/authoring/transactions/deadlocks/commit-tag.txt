@@ -1,0 +1,1 @@
+A successful COMMIT makes changes permanent and returns the COMMIT command tag. The tag can be ROLLBACK if the transaction had already aborted.

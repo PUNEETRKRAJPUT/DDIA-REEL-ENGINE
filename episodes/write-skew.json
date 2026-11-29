@@ -1,0 +1,785 @@
+{
+  "version": 1,
+  "id": "write-skew",
+  "number": 7,
+  "topic": "Write skew across rows",
+  "cover": "Both count two. Nobody stays on call.",
+  "caption": "At shift handoff, the rule covers the whole roster, but each responder updates just one row. Compare a Serializable retry with locking a shared row before the count.",
+  "objectives": [
+    "Predict the final on-call count when two Repeatable Read transactions update different responders.",
+    "Explain why a Serializable retry must repeat the count and the decision.",
+    "Compare retrying a transaction with coordinating writers through a shared roster row."
+  ],
+  "prerequisites": [
+    "Know what a transaction commit does and what a row lock protects."
+  ],
+  "assumptions": [
+    "Each responder has a separate row with an on-call flag. A responder may leave only if at least one other responder will remain on call.",
+    "Only Ada and Luis change flags during handoff. The locking alternative uses one stable lock row for their roster."
+  ],
+  "tradeoffs": [
+    "Serializable can reject work, so the application needs a whole-transaction retry.",
+    "A shared roster row makes competing writers wait before counting. This protects the rule only if every roster writer follows the protocol."
+  ],
+  "claims": {
+    "claim-01": {
+      "text": "Updating separate responder rows need not cause a row-lock conflict.",
+      "sources": [
+        "locking"
+      ]
+    },
+    "claim-02": {
+      "text": "Postgres Repeatable Read can admit a handoff that could not result from processing the two sign-offs one at a time.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "claim-03": {
+      "text": "With all participating writers at Serializable, both sign-offs cannot commit on the basis of the original count.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "claim-04": {
+      "text": "After a serialization failure, the responder must count again and base the sign-off decision on that count.",
+      "sources": [
+        "retry"
+      ]
+    },
+    "claim-05": {
+      "text": "Requiring all roster writers to take a conflicting lock on one shared row makes them take turns.",
+      "sources": [
+        "locking"
+      ]
+    }
+  },
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL 19: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/19/transaction-iso.html"
+    },
+    "locking": {
+      "title": "PostgreSQL 19: Explicit Locking",
+      "url": "https://www.postgresql.org/docs/19/explicit-locking.html"
+    },
+    "retry": {
+      "title": "PostgreSQL 19: Serialization Failure Handling",
+      "url": "https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html"
+    }
+  },
+  "scenes": [
+    {
+      "label": "Hook",
+      "title": "Who covers handoff?",
+      "takeaway": "At least one responder must stay on call.",
+      "claims": [
+        "claim-02"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "At least one responder must stay on call through handoff.",
+            "Is counting before you leave enough?"
+          ],
+          "hold": 0.6,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Handoff rule",
+                "value": "At least 1 on call",
+                "detail": "Someone must stay on call.",
+                "tone": "info"
+              },
+              {
+                "label": "Prediction",
+                "value": "Is counting enough?",
+                "detail": "What if both responders count first?",
+                "tone": "neutral"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Setup",
+      "title": "Two counts before either write",
+      "takeaway": "Both transactions see a colleague available to cover.",
+      "claims": [
+        "claim-02"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Ada and Luis start separate Postgres Repeatable Read transactions.",
+            "Ada counts two on call. Luis counts two. Neither has written yet."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "flow",
+            "signal": "Postgres Repeatable Read",
+            "nodes": {
+              "top": {
+                "label": "Committed roster",
+                "value": "2 on call",
+                "detail": "Ada and Luis are both on call.",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ada",
+                "value": "Not started",
+                "detail": "Separate transaction",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Luis",
+                "value": "Not started",
+                "detail": "Separate transaction",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.08,
+                "end": 0.43,
+                "tone": "info",
+                "label": "Ada starts her transaction",
+                "from": "top",
+                "to": "left",
+                "pending": "Starting Ada's transaction",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ada",
+                    "value": "Started",
+                    "detail": "No writes yet",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.52,
+                "end": 0.91,
+                "tone": "info",
+                "label": "Luis starts his transaction",
+                "from": "top",
+                "to": "right",
+                "pending": "Starting Luis's transaction",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "Started",
+                    "detail": "No writes yet",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.06,
+                "end": 0.35,
+                "tone": "info",
+                "label": "Ada counts 2 on call",
+                "from": "top",
+                "to": "left",
+                "pending": "Ada counts her snapshot",
+                "updates": {
+                  "left": {
+                    "label": "Ada",
+                    "value": "2 on call",
+                    "detail": "Ada's snapshot count",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.39,
+                "end": 0.72,
+                "tone": "info",
+                "label": "Luis counts 2 on call",
+                "from": "top",
+                "to": "right",
+                "pending": "Luis counts his snapshot",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "2 on call",
+                    "detail": "Luis's snapshot count",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Mechanism",
+      "title": "Two commits, zero responders",
+      "takeaway": "Locks on individual flags do not protect the roster-wide count.",
+      "claims": [
+        "claim-01",
+        "claim-02"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Ada clears her flag. Luis clears his. Different rows, no lock conflict.",
+            "Ada commits. Luis commits. Zero responders remain."
+          ],
+          "hold": 0.6,
+          "visual": {
+            "type": "flow",
+            "signal": "Separate row updates, no row-lock conflict",
+            "nodes": {
+              "top": {
+                "label": "Committed roster",
+                "value": "2 on call",
+                "detail": "Both committed flags are still on.",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ada",
+                "value": "2 on call",
+                "detail": "Ada's snapshot count",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Luis",
+                "value": "2 on call",
+                "detail": "Luis's snapshot count",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.04,
+                "end": 0.3,
+                "tone": "info",
+                "label": "Ada clears her own flag",
+                "from": "top",
+                "to": "left",
+                "pending": "Ada updates her row",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ada",
+                    "value": "Off call",
+                    "detail": "Ada's staged flag",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.34,
+                "end": 0.61,
+                "tone": "info",
+                "label": "Luis clears his own flag",
+                "from": "top",
+                "to": "right",
+                "pending": "Luis updates his row",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "Off call",
+                    "detail": "Luis's staged flag",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.03,
+                "end": 0.31,
+                "tone": "good",
+                "label": "Ada commits",
+                "from": "left",
+                "to": "top",
+                "pending": "Committing Ada's change",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Committed roster",
+                    "value": "1 on call",
+                    "detail": "Luis is still on call in the roster.",
+                    "tone": "good"
+                  },
+                  "left": {
+                    "label": "Ada",
+                    "value": "Off call",
+                    "detail": "Ada's committed flag",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.36,
+                "end": 0.74,
+                "tone": "error",
+                "label": "Luis commits: nobody remains on call",
+                "from": "right",
+                "to": "top",
+                "pending": "Committing Luis's change",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Committed roster",
+                    "value": "0 on call",
+                    "detail": "The roster rule is broken.",
+                    "tone": "error"
+                  },
+                  "right": {
+                    "label": "Luis",
+                    "value": "Off call",
+                    "detail": "Luis's committed flag",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "This anomaly is called write skew.",
+            "Each checked both rows but changed only one."
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Write skew: reads",
+                "value": "Both checked both rows",
+                "detail": "Each counted 2 on call.",
+                "tone": "info"
+              },
+              {
+                "label": "Write skew: writes",
+                "value": "Each changed 1 row",
+                "detail": "Both committed; 0 responders stayed on call.",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Solution",
+      "title": "Retry the decision, not just the update",
+      "takeaway": "The fresh count tells Luis to stay on call.",
+      "claims": [
+        "claim-03",
+        "claim-04"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Replay with every writer at Serializable. Ada commits.",
+            "Luis gets SQL state four zero zero zero one.",
+            "No serial order lets both count two and then leave."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "flow",
+            "signal": "Serializable replay: one possible outcome",
+            "nodes": {
+              "top": {
+                "label": "Committed roster",
+                "value": "2 on call",
+                "detail": "Replay starts with both on call.",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ada",
+                "value": "2 on call",
+                "detail": "Original count",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Luis",
+                "value": "2 on call",
+                "detail": "Original count",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.08,
+                "end": 0.3,
+                "tone": "info",
+                "label": "Ada clears her own flag",
+                "from": "top",
+                "to": "left",
+                "pending": "Ada updates her row",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ada",
+                    "value": "Off call",
+                    "detail": "Ada's staged flag",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.35,
+                "end": 0.6,
+                "tone": "info",
+                "label": "Luis clears his own flag",
+                "from": "top",
+                "to": "right",
+                "pending": "Luis updates his row",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "Off call",
+                    "detail": "Luis's staged flag",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.74,
+                "end": 0.97,
+                "tone": "good",
+                "label": "Ada commits at Serializable",
+                "from": "left",
+                "to": "top",
+                "pending": "Committing Ada's sign-off",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Committed roster",
+                    "value": "1 on call",
+                    "detail": "Luis remains on call.",
+                    "tone": "good"
+                  },
+                  "left": {
+                    "label": "Ada",
+                    "value": "Off call",
+                    "detail": "Ada committed",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.08,
+                "end": 0.86,
+                "tone": "error",
+                "label": "Luis gets SQLSTATE 40001",
+                "from": "top",
+                "to": "right",
+                "pending": "Returning the serialization failure",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "40001",
+                    "detail": "Sign-off rolled back",
+                    "tone": "error"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "Luis retries from the start,",
+            "counts one,",
+            "and stays on call."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "flow",
+            "signal": "Retry the whole transaction and its decision",
+            "nodes": {
+              "top": {
+                "label": "Committed roster",
+                "value": "1 on call",
+                "detail": "Ada already committed her sign-off.",
+                "tone": "good"
+              },
+              "bottom": {
+                "label": "Luis",
+                "value": "40001",
+                "detail": "The first transaction failed.",
+                "tone": "error"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.05,
+                "end": 0.72,
+                "tone": "info",
+                "label": "Luis starts a new transaction",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Retry from the beginning",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Luis",
+                    "value": "New transaction",
+                    "detail": "New Serializable attempt",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.05,
+                "end": 0.72,
+                "tone": "info",
+                "label": "Luis counts again: 1 on call",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Read a fresh count",
+                "updates": {
+                  "bottom": {
+                    "label": "Luis",
+                    "value": "1 on call",
+                    "detail": "Luis's fresh count",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.05,
+                "end": 0.72,
+                "tone": "good",
+                "label": "Luis decides to stay on call",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Decide using the fresh count",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Luis",
+                    "value": "Stays on call",
+                    "detail": "No flag changed. Retry ends.",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Tradeoff",
+      "title": "Take turns before counting",
+      "takeaway": "A shared lock trades retry work for waiting if every writer uses it.",
+      "claims": [
+        "claim-04",
+        "claim-05"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Alternatively, at Read Committed, use one shared roster row.",
+            "Every writer locks it first, then counts in a separate statement.",
+            "Hold the lock through commit.",
+            "At busy handoffs, writers queue."
+          ],
+          "hold": 0.6,
+          "visual": {
+            "type": "flow",
+            "signal": "Read Committed: every writer locks the same row",
+            "nodes": {
+              "top": {
+                "label": "Shared roster row",
+                "value": "Unlocked",
+                "detail": "Stable lock row. Roster: 2 on call.",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ada",
+                "value": "Not counted",
+                "detail": "Lock first",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Luis",
+                "value": "Not counted",
+                "detail": "Lock first",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 1,
+                "start": 0.05,
+                "end": 0.41,
+                "tone": "info",
+                "label": "Ada locks the shared row first",
+                "from": "left",
+                "to": "top",
+                "pending": "Ada requests the roster lock",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Shared roster row",
+                    "value": "Locked by Ada",
+                    "detail": "SELECT FOR UPDATE. Roster: 2 on call.",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.48,
+                "end": 0.92,
+                "tone": "info",
+                "label": "Ada counts 2 and stages her sign-off",
+                "from": "top",
+                "to": "left",
+                "pending": "Run the count after acquiring the lock",
+                "updates": {
+                  "left": {
+                    "label": "Ada",
+                    "value": "2; signs off",
+                    "detail": "Staged, still on call",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.05,
+                "end": 0.33,
+                "tone": "warn",
+                "label": "Luis queues before counting",
+                "from": "right",
+                "to": "top",
+                "pending": "Luis waits for Ada's lock",
+                "status": "waiting"
+              },
+              {
+                "cue": 2,
+                "start": 0.48,
+                "end": 0.94,
+                "tone": "good",
+                "label": "Ada commits and releases the roster lock",
+                "from": "left",
+                "to": "top",
+                "pending": "Ada holds the lock until commit",
+                "status": "released",
+                "updates": {
+                  "top": {
+                    "label": "Shared roster row",
+                    "value": "Unlocked",
+                    "detail": "Ada committed. Roster: 1 on call.",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "cue": 3,
+                "start": 0.04,
+                "end": 0.39,
+                "tone": "info",
+                "label": "Luis resumes and takes the lock",
+                "from": "right",
+                "to": "top",
+                "pending": "Grant the lock to Luis",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Shared roster row",
+                    "value": "Locked by Luis",
+                    "detail": "Roster: 1 on call.",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 3,
+                "start": 0.48,
+                "end": 0.93,
+                "tone": "good",
+                "label": "Luis counts 1 and stays on call",
+                "from": "top",
+                "to": "right",
+                "pending": "Luis counts in a separate statement",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Luis",
+                    "value": "Stays on call",
+                    "detail": "Counts 1, changes none",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "What happens next?",
+      "takeaway": "His fresh count is two, so signing off still leaves one responder on call.",
+      "claims": [
+        "claim-04"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Three started on call. Ada left. Can Luis leave on retry?",
+            "Yes, if he counts two? Or no, because his first attempt failed?"
+          ],
+          "hold": 2.5,
+          "visual": {
+            "type": "quiz",
+            "prompt": "Three started on call. Ada left. Can Luis leave on retry?",
+            "choices": [
+              "Yes, if he counts two.",
+              "No, because his first attempt failed."
+            ]
+          }
+        },
+        {
+          "cues": [
+            "Yes. He counts two, so signing off still leaves one responder on call."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Three started on call. Ada left. Can Luis leave on retry?",
+            "choices": [
+              "Yes, if he counts two.",
+              "No, because his first attempt failed."
+            ],
+            "answer": 0,
+            "explanation": "His fresh count is two, so signing off still leaves one responder on call."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,757 @@
+{
+  "version": 1,
+  "id": "deadlocks",
+  "number": 8,
+  "topic": "Deadlocks and safe transaction retries",
+  "cover": "Which warehouse move should you retry?",
+  "caption": "Two bin transfers show why a confirmed deadlock abort calls for a whole-transaction retry, while a missing commit reply calls for an outcome check.",
+  "objectives": [
+    "Trace a deadlock from two staged debits through rollback and commit.",
+    "Distinguish a confirmed retryable abort from an unknown commit outcome.",
+    "Choose the retry boundary and a lock order that prevents this cycle."
+  ],
+  "prerequisites": [
+    "Understand that a transaction can commit or roll back.",
+    "Recognize that updating a row takes a lock that can block another writer."
+  ],
+  "assumptions": [
+    "Each bin is one row, and each one-unit move is one transaction.",
+    "Only Ana and Bo change these bins during the example.",
+    "Bo is the illustrative deadlock victim; the application cannot rely on that choice."
+  ],
+  "tradeoffs": [
+    "Ascending lock order prevents this cycle only if every competing writer follows it. A busy bin can still make writers wait.",
+    "A retry can encounter contention again.",
+    "A database retry does not undo an alert already sent. Use a stable move ID to deduplicate delivery, or stage the alert in a transactional outbox."
+  ],
+  "claims": {
+    "claim-01": {
+      "text": "If each transfer holds its source row and waits to update the other's source row, neither can finish.",
+      "sources": [
+        "locking"
+      ]
+    },
+    "claim-02": {
+      "text": "Postgres breaks a detected deadlock by aborting one transaction; either transfer must be prepared to lose.",
+      "sources": [
+        "locking"
+      ]
+    },
+    "claim-03": {
+      "text": "Aborting Bo's transaction cancels his staged debit and releases the lock blocking Ana. Her transfer alone leaves nine units in bin seven and eleven in bin eight.",
+      "sources": [
+        "atomic",
+        "locking"
+      ]
+    },
+    "claim-04": {
+      "text": "Retry the entire aborted transfer, including its stock check, using fresh values rather than replaying the blocked credit alone.",
+      "sources": [
+        "retry"
+      ]
+    },
+    "claim-05": {
+      "text": "SQLSTATE 40P01 confirms a deadlock abort. A lost commit reply does not provide that confirmation and is not by itself a safe trigger for replay.",
+      "sources": [
+        "codes",
+        "locking",
+        "commit-outcome",
+        "commit-tag"
+      ]
+    },
+    "claim-06": {
+      "text": "An independently sent alert survives database rollback, so repeated attempts must not cause duplicate dispatches.",
+      "sources": [
+        "atomic"
+      ]
+    },
+    "claim-07": {
+      "text": "When both writers lock bin seven before bin eight, a writer waiting for seven cannot already hold eight. That removes this cycle, not the wait.",
+      "sources": [
+        "locking"
+      ]
+    },
+    "claim-08": {
+      "text": "Even a correctly scoped retry need not succeed on its next attempt.",
+      "sources": [
+        "retry"
+      ]
+    }
+  },
+  "sources": {
+    "atomic": {
+      "title": "PostgreSQL 19: Transactions",
+      "url": "https://www.postgresql.org/docs/19/tutorial-transactions.html"
+    },
+    "codes": {
+      "title": "PostgreSQL 19: Error Codes",
+      "url": "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+    },
+    "commit-outcome": {
+      "title": "PostgreSQL 19: Message Flow",
+      "url": "https://www.postgresql.org/docs/19/protocol-flow.html"
+    },
+    "commit-tag": {
+      "title": "PostgreSQL 19: COMMIT",
+      "url": "https://www.postgresql.org/docs/19/sql-commit.html"
+    },
+    "locking": {
+      "title": "PostgreSQL 19: Explicit Locking",
+      "url": "https://www.postgresql.org/docs/19/explicit-locking.html"
+    },
+    "retry": {
+      "title": "PostgreSQL 19: Serialization Failure Handling",
+      "url": "https://www.postgresql.org/docs/19/mvcc-serialization-failure-handling.html"
+    }
+  },
+  "scenes": [
+    {
+      "label": "Hook",
+      "title": "Enough stock, yet one move fails",
+      "takeaway": "A transfer can fail because of the order of its updates.",
+      "claims": [
+        "claim-01",
+        "claim-02"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Ana and Bo each move one unit between warehouse bins.",
+            "Why would Postgres cancel a move when neither bin is empty?"
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Ana’s move",
+                "value": "1 unit · bin 7 → bin 8",
+                "detail": "Bin 7 has stock",
+                "tone": "info"
+              },
+              {
+                "label": "Bo’s move",
+                "value": "1 unit · bin 8 → bin 7",
+                "detail": "Bin 8 has stock",
+                "tone": "info"
+              },
+              {
+                "label": "The puzzle",
+                "value": "Why cancel a move?",
+                "detail": "Neither bin is empty",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Setup",
+      "title": "Each worker locks a different source bin",
+      "takeaway": "Both debits are staged; neither transfer has committed.",
+      "claims": [
+        "claim-01",
+        "claim-03"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Bins seven and eight start with ten units each.",
+            "Ana locks bin seven and subtracts one, leaving nine.",
+            "Bo locks bin eight and subtracts one, also leaving nine.",
+            "Neither debit is committed."
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "flow",
+            "signal": "Two staged debits; committed stock stays put",
+            "nodes": {
+              "top": {
+                "label": "Committed stock",
+                "value": "7: 10 units · 8: 10 units",
+                "detail": "Both bins start with 10 units",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ana · bin 7",
+                "value": "No debit",
+                "detail": "No lock held",
+                "tone": "neutral"
+              },
+              "right": {
+                "label": "Bo · bin 8",
+                "value": "No debit",
+                "detail": "No lock held",
+                "tone": "neutral"
+              }
+            },
+            "events": [
+              {
+                "cue": 1,
+                "start": 0.05,
+                "end": 0.4,
+                "tone": "info",
+                "label": "Ana locks bin 7",
+                "from": "top",
+                "to": "left",
+                "pending": "Ana takes the source lock",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ana · bin 7",
+                    "value": "Locked",
+                    "detail": "Holds bin 7 lock",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.45,
+                "end": 0.95,
+                "tone": "info",
+                "label": "Ana stages a 1-unit debit",
+                "from": "left",
+                "to": "top",
+                "pending": "Subtract 1 unit from bin 7",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ana · bin 7",
+                    "value": "9 units staged",
+                    "detail": "Holds bin 7 lock",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.05,
+                "end": 0.4,
+                "tone": "info",
+                "label": "Bo locks bin 8",
+                "from": "top",
+                "to": "right",
+                "pending": "Bo takes the source lock",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Bo · bin 8",
+                    "value": "Locked",
+                    "detail": "Holds bin 8 lock",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.45,
+                "end": 0.95,
+                "tone": "info",
+                "label": "Bo stages a 1-unit debit",
+                "from": "right",
+                "to": "top",
+                "pending": "Subtract 1 unit from bin 8",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Bo · bin 8",
+                    "value": "9 units staged",
+                    "detail": "Holds bin 8 lock",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Mechanism",
+      "title": "Follow the two blocked credits",
+      "takeaway": "Aborting Bo undoes his debit and lets Ana finish her transfer.",
+      "claims": [
+        "claim-01",
+        "claim-02",
+        "claim-03"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Ana's credit to eight waits for Bo. Bo's credit to seven waits for Ana.",
+            "Postgres detects the cycle. Either transaction could be aborted."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "flow",
+            "signal": "Each credit needs the lock the other move holds",
+            "nodes": {
+              "top": {
+                "label": "Committed stock",
+                "value": "7: 10 units · 8: 10 units",
+                "detail": "Neither move has committed",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Ana · bin 7",
+                "value": "9 units staged",
+                "detail": "Holds bin 7 lock",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Bo · bin 8",
+                "value": "9 units staged",
+                "detail": "Holds bin 8 lock",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.05,
+                "end": 0.45,
+                "tone": "warn",
+                "label": "Ana waits for Bo’s lock on bin 8",
+                "from": "left",
+                "to": "right",
+                "pending": "Ana requests bin 8 to credit 1 unit",
+                "status": "waiting",
+                "updates": {
+                  "left": {
+                    "label": "Ana · bin 7",
+                    "value": "9 units staged",
+                    "detail": "Holds 7 · waits for 8",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.5,
+                "end": 0.95,
+                "tone": "warn",
+                "label": "Bo waits for Ana’s lock on bin 7",
+                "from": "right",
+                "to": "left",
+                "pending": "Bo requests bin 7 to credit 1 unit",
+                "status": "waiting",
+                "updates": {
+                  "right": {
+                    "label": "Bo · bin 8",
+                    "value": "9 units staged",
+                    "detail": "Holds 8 · waits for 7",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.1,
+                "end": 0.85,
+                "tone": "error",
+                "label": "Postgres detects both wait edges",
+                "from": "left",
+                "to": "top",
+                "pending": "Postgres detects the wait cycle",
+                "status": "updated",
+                "updates": {
+                  "top": {
+                    "label": "Committed stock",
+                    "value": "7: 10 units · 8: 10 units",
+                    "detail": "Deadlock detected; either may abort",
+                    "tone": "error"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "Say Postgres aborts Bo's move. His debit rolls back; his lock releases.",
+            "Ana credits eight and commits: nine in bin seven, eleven in bin eight."
+          ],
+          "hold": 0.6,
+          "visual": {
+            "type": "flow",
+            "signal": "Bo rolls back; Ana finishes",
+            "nodes": {
+              "top": {
+                "label": "Committed stock",
+                "value": "7: 10 units · 8: 10 units",
+                "detail": "Deadlock detected; either may abort",
+                "tone": "error"
+              },
+              "left": {
+                "label": "Ana",
+                "value": "9 units staged",
+                "detail": "Holds 7 · waits for 8",
+                "tone": "warn"
+              },
+              "right": {
+                "label": "Bo",
+                "value": "9 units staged",
+                "detail": "Holds 8 · waits for 7",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.05,
+                "end": 0.45,
+                "tone": "error",
+                "label": "Postgres returns 40P01 and rolls back Bo",
+                "from": "top",
+                "to": "right",
+                "pending": "Cancel Bo’s staged debit",
+                "status": "updated",
+                "updates": {
+                  "right": {
+                    "label": "Bo",
+                    "value": "Rolled back",
+                    "detail": "Debit undone",
+                    "tone": "error"
+                  },
+                  "top": {
+                    "label": "Committed stock",
+                    "value": "7: 10 units · 8: 10 units",
+                    "detail": "Bo aborted. Neither move committed.",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "cue": 0,
+                "start": 0.5,
+                "end": 0.95,
+                "tone": "info",
+                "label": "Abort releases Bo’s lock on bin 8",
+                "from": "right",
+                "to": "top",
+                "pending": "Release Bo’s source lock",
+                "status": "released",
+                "updates": {
+                  "right": {
+                    "label": "Bo",
+                    "value": "Lock released",
+                    "detail": "No lock on bin 8",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.05,
+                "end": 0.45,
+                "tone": "info",
+                "label": "Ana resumes and stages her credit to bin 8",
+                "from": "left",
+                "to": "right",
+                "pending": "Add 1 unit to bin 8",
+                "status": "updated",
+                "updates": {
+                  "left": {
+                    "label": "Ana",
+                    "value": "Credit staged",
+                    "detail": "Both locks held; 9/11",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.5,
+                "end": 0.95,
+                "tone": "good",
+                "label": "Ana commits: bin 7 has 9; bin 8 has 11",
+                "from": "left",
+                "to": "top",
+                "pending": "Commit Ana’s entire move",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Committed stock",
+                    "value": "7: 9 units · 8: 11 units",
+                    "detail": "Only Ana’s move has committed",
+                    "tone": "good"
+                  },
+                  "left": {
+                    "label": "Ana",
+                    "value": "Committed",
+                    "detail": "Move done; locks freed",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Solution",
+      "title": "Retry the move, not the blocked credit",
+      "takeaway": "Restart after a confirmed retryable abort; investigate a missing reply.",
+      "claims": [
+        "claim-04",
+        "claim-05"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "With a confirmed deadlock abort, Bo retries the whole move.",
+            "He rereads bin eight. It has eleven. He moves one to seven.",
+            "He commits with ten in each bin."
+          ],
+          "hold": 0.4,
+          "visual": {
+            "type": "flow",
+            "signal": "SQLSTATE 40P01: retry the whole transaction",
+            "nodes": {
+              "top": {
+                "label": "Committed stock",
+                "value": "7: 9 units · 8: 11 units",
+                "detail": "Only Ana’s move has committed",
+                "tone": "good"
+              },
+              "bottom": {
+                "label": "Bo’s transaction",
+                "value": "Deadlock abort confirmed",
+                "detail": "SQLSTATE 40P01",
+                "tone": "error"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.1,
+                "end": 0.85,
+                "tone": "info",
+                "label": "Retry the entire move, not just the credit",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Start a new transaction",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Bo’s transaction",
+                    "value": "New transaction",
+                    "detail": "Exit failed block, then start again",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.05,
+                "end": 0.45,
+                "tone": "info",
+                "label": "Check bin 8 again: 11 units",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Read fresh stock",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Bo’s transaction",
+                    "value": "Bin 8: 11 units",
+                    "detail": "Fresh stock check",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 1,
+                "start": 0.5,
+                "end": 0.95,
+                "tone": "info",
+                "label": "Stage the 1-unit move from bin 8 to bin 7",
+                "from": "bottom",
+                "to": "top",
+                "pending": "Debit bin 8 and credit bin 7",
+                "status": "updated",
+                "updates": {
+                  "bottom": {
+                    "label": "Bo’s transaction",
+                    "value": "7: 10 units · 8: 10 units",
+                    "detail": "Staged in Bo’s retry; not committed",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "cue": 2,
+                "start": 0.1,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Bo commits: 10 units in each bin",
+                "from": "bottom",
+                "to": "top",
+                "pending": "Commit Bo’s entire move",
+                "status": "committed",
+                "updates": {
+                  "top": {
+                    "label": "Committed stock",
+                    "value": "7: 10 units · 8: 10 units",
+                    "detail": "Both moves have committed",
+                    "tone": "good"
+                  },
+                  "bottom": {
+                    "label": "Bo’s transaction",
+                    "value": "Committed",
+                    "detail": "Bo’s retry completes and frees locks",
+                    "tone": "good"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        },
+        {
+          "cues": [
+            "Lost commit reply? Check whether the move committed before replaying it."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "flow",
+            "signal": "Check the commit outcome before replaying",
+            "nodes": {
+              "top": {
+                "label": "Postgres",
+                "value": "COMMIT",
+                "detail": "Server outcome unknown to client",
+                "tone": "neutral"
+              },
+              "bottom": {
+                "label": "Application",
+                "value": "Awaiting reply",
+                "detail": "No outcome confirmed",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "cue": 0,
+                "start": 0.05,
+                "end": 0.35,
+                "tone": "info",
+                "label": "The application sends COMMIT",
+                "from": "bottom",
+                "to": "top",
+                "pending": "Sending COMMIT"
+              },
+              {
+                "cue": 0,
+                "start": 0.4,
+                "end": 0.92,
+                "tone": "warn",
+                "label": "No COMMIT reply arrives",
+                "from": "top",
+                "to": "bottom",
+                "pending": "Application waits for the outcome",
+                "drop": true,
+                "updates": {
+                  "bottom": {
+                    "label": "Application",
+                    "value": "Outcome unknown",
+                    "detail": "Check an atomic move record",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ],
+            "progressive": true
+          }
+        }
+      ]
+    },
+    {
+      "label": "Tradeoff",
+      "title": "Protect the alert and order the locks",
+      "takeaway": "Make alerts repeat-safe. Use the same lock order in both directions.",
+      "claims": [
+        "claim-06",
+        "claim-07",
+        "claim-08"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Rollback can't unsend an alert. Use the move ID to suppress duplicates.",
+            "Have every writer lock the lower bin first, whichever way stock moves."
+          ],
+          "hold": 0.5,
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Dispatch alert",
+                "value": "Deduplicate by move ID",
+                "detail": "Receiver enforces dedup by move ID",
+                "tone": "warn"
+              },
+              {
+                "label": "Lock order",
+                "value": "Bin 7 first, then bin 8",
+                "detail": "Every writer, regardless of move direction",
+                "tone": "good"
+              },
+              {
+                "label": "Retry limits",
+                "value": "A retry can also fail",
+                "detail": "Bound attempts under contention",
+                "tone": "neutral"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "What happens next?",
+      "takeaway": "The worker waiting for seven does not hold eight, so there is no cycle.",
+      "claims": [
+        "claim-07"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Both workers try to lock bin seven first at once. Deadlock or wait?"
+          ],
+          "hold": 2.5,
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both workers try to lock bin seven first at once. Deadlock or wait?",
+            "choices": [
+              "They deadlock on bin eight.",
+              "One waits for bin seven."
+            ]
+          }
+        },
+        {
+          "cues": [
+            "One waits at seven without holding eight, so there's no cycle."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both workers try to lock bin seven first at once. Deadlock or wait?",
+            "choices": [
+              "They deadlock on bin eight.",
+              "One waits for bin seven."
+            ],
+            "answer": 1,
+            "explanation": "The worker waiting for seven does not hold eight, so there is no cycle."
+          }
+        }
+      ]
+    }
+  ]
+}
