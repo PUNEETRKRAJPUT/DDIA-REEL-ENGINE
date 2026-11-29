@@ -24,6 +24,14 @@ python fixtures/authoring/transactions/reproduce.py
 
 The reproduction uses a locally cached PostgreSQL 18 image with networking disabled. The three cases cover snapshot visibility, the cross-row invariant violation and a confirmed deadlock abort. Use the official sources and fresh independent review for any live candidate. Fixture results measure local gates and rendering.
 
+## Counted GPT-6.2 benchmark
+
+`benchmark_authoring.py` isolates the single-episode MVCC comparison. The four script trials use the same prompt, pinned sources, strict schema and 8,192-token output allowance. Each trial requires separate `--activate-api` and permits one dispatch. The optional storyboard and advisory verification stages require a recorded script selection. They use the same ledger and the same MVCC episode ID. A prior MVCC charge counts toward its $1 cap.
+
+The GPT-6.2 Astra and Sol IDs use the published global Standard short-context prices. Before reserving, the client counts the exact text messages, strict output schema and reasoning setting through the free Responses input-token endpoint. It adds the larger of 256 tokens or 12.5% to that count, requires the bound to stay within 272,000 input tokens, and reserves against the most expensive documented cache-write rate and the full output limit. The output allowance includes reasoning. Actual ledger settlement uses the reported uncached, cached, 30-minute and 12-hour write counts and total billed output. A refused input count blocks generation. An unexpected model, tier or usage result preserves the hold. [Token counting](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens) · [Pricing](https://developers.openai.com/api/docs/pricing) · [Cache billing](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+Judge scripts on snapshot mechanism, assumptions, story and practical use, explicit trade-offs, animation readiness, and prediction or transfer value. Record first-pass gate success separately from the educational grade. The benchmark may convert an exact source URL and exact quotation to the unique pinned source ID before rerunning the original validator. Raw responses stay available for comparison. The independent technical review still checks the final spec, citations, SQL behavior and quiz before any renderer run.
+
 ## Controlled series quote
 
 The private series pricing file records the dated model, verified standard rates, project, historical ledger baseline and three approved lesson IDs. Set `max_attempts` to one and cap the funded ledger at the baseline plus at most $3. Run `python author.py quote-series --pricing private/transactions-006-008-pricing.json` offline. Each lesson reserves separate bounds for script, storyboard and verification under the existing $1 reel and $0.50 request limits.

@@ -29,6 +29,8 @@ COLLECTIONS = {
     "hybrid": ("drafts/hybrid-production", "Hybrid production", "production", None),
     "offline": ("drafts/transactions-live/offline/videos", "Offline transaction drafts", "offline",
                 "drafts/transactions-live/offline"),
+    "model-benchmark": ("drafts/model-benchmark/videos", "MVCC model benchmark draft", "archive",
+                        "drafts/model-benchmark/specs"),
     "rehearsal": ("drafts/transactions-rehearsal/videos", "Transaction rehearsal", "archive",
                   "drafts/transactions-rehearsal/verified"),
     "live-pilot": ("drafts/live-experiment/videos", "Live authoring pilot", "archive", "drafts/live-experiment"),
@@ -46,6 +48,8 @@ AUTHOR_RECEIPTS = (
     ("Verification", "drafts/live-experiment/transaction-concurrency/verification.json"),
     ("Script", "drafts/transactions-live/verified/mvcc/script-response.json"),
 )
+BENCHMARK_DIR = "drafts/model-benchmark"
+BENCHMARK_TRIALS = ("sol-medium", "astra-medium", "sol-high", "astra-high")
 
 
 def read_object(path):
@@ -293,6 +297,15 @@ class Catalog:
             request_id = request.get("request_id") if isinstance(request, dict) else None
             if isinstance(request_id, str):
                 stages[request_id] = name
+        planned = {}
+        plans = [(name, f"{name}/script-plan.json") for name in BENCHMARK_TRIALS]
+        plans.extend((name, f"{name}-plan.json") for name in ("storyboard", "verify"))
+        for key, relative in plans:
+            plan = read_object(self.fixed(f"{BENCHMARK_DIR}/{relative}"))
+            request_id = plan.get("request_id")
+            if isinstance(request_id, str):
+                planned[request_id] = (key, plan)
+                stages[request_id] = f"Benchmark {plan.get('stage', key)}"
         try:
             path = self.fixed("private/ledger.sqlite")
             with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as connection:
@@ -315,18 +328,33 @@ class Catalog:
                         "SELECT request_id, reel_id, maximum, actual FROM reservations ORDER BY rowid DESC")]
         except (sqlite3.Error, ValueError):
             return {"available": False, "credit_balance": None, "rows": []}
-        rows = [{"episode": slug, "stage": stages.get(request, media_stage or "Unattributed"),
-                 "maximum": maximum, "actual": actual, "input_tokens": bounded_number(inputs),
-                 "output_tokens": bounded_number(outputs),
-                 "state": "Unresolved" if actual is None else "Not sent" if kind == "not_sent" else "Settled"}
-                for request, slug, maximum, actual, kind, inputs, outputs, media_stage in records]
+        rows = []
+        benchmark = {}
+        for request, slug, maximum, actual, kind, inputs, outputs, media_stage in records:
+            row = {"episode": slug, "stage": stages.get(request, media_stage or "Unattributed"),
+                   "maximum": maximum, "actual": actual, "input_tokens": bounded_number(inputs),
+                   "output_tokens": bounded_number(outputs),
+                   "state": "Unresolved" if actual is None else "Not sent" if kind == "not_sent" else "Settled"}
+            rows.append(row)
+            if request in planned:
+                key, plan = planned[request]
+                benchmark[key] = {**row, "model": plan.get("model"), "effort": plan.get("effort")}
+        result = read_object(self.fixed(f"{BENCHMARK_DIR}/summary.json"))
+        grades = result.get("grades", {})
         settled = sum(row["actual"] or 0 for row in rows)
         reserved = sum(row["maximum"] for row in rows if row["actual"] is None)
         return {"available": True, "settled": settled, "reserved": reserved, "pilot_cap": TOTAL_CAP,
                 "remaining": max(0, TOTAL_CAP - settled - reserved),
                 "unresolved": sum(row["actual"] is None for row in rows),
                 "request_count": sum(row["state"] != "Not sent" for row in rows),
-                "credit_balance": None, "rows": rows}
+                "credit_balance": None, "rows": rows,
+                "benchmark": {
+                    "selected": result.get("selected"),
+                    "outcome": result.get("outcome"),
+                    "settled": sum(row["actual"] or 0 for row in benchmark.values()),
+                    "reserved": sum(row["maximum"] for row in benchmark.values() if row["actual"] is None),
+                    "rows": [{**row, "result": grades.get(key)} for key, row in benchmark.items()],
+                } if benchmark else None}
 
     def settings(self):
         profile = load_production_voice()

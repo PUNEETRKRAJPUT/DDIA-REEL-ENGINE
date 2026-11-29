@@ -99,6 +99,25 @@ class StudioTests(unittest.TestCase):
         self.assertNotIn("never send", response.text)
         self.assertEqual(path.read_bytes(), original_ledger)
 
+    def test_model_benchmark_shows_actual_settlements_from_ledger(self):
+        folder = self.root / "drafts" / "model-benchmark"
+        (folder / "sol-medium").mkdir(parents=True)
+        write_json(folder / "sol-medium" / "script-plan.json", {
+            "request_id": "counted-test", "model": "gpt-6.2-sol", "effort": "medium", "stage": "script",
+        })
+        write_json(folder / "summary.json", {
+            "selected": "Sol medium", "grades": {"sol-medium": "Accepted · 24/30"},
+            "outcome": "Reviewed by the producer.", "settled": 999999,
+        })
+        ledger = Budget(self.root / "private" / "ledger.sqlite", existing=True)
+        ledger.reserve("counted-test", "mvcc", 90000)
+        ledger.settle("counted-test", 20000, response={"usage": {"input_tokens": 1200, "output_tokens": 1800}})
+        result = self.client.get("/api/studio").json()["usage"]["benchmark"]
+        self.assertEqual(result["settled"], 20000)
+        self.assertEqual(result["selected"], "Sol medium")
+        self.assertEqual(result["rows"][0]["result"], "Accepted · 24/30")
+        self.assertNotIn("request_id", result["rows"][0])
+
     def test_host_origin_intent_and_typed_job_requests(self):
         self.assertEqual(self.client.get("/", headers={"Host": "elsewhere.invalid:8765"}).status_code, 400)
         body = {"action": "render", "episodes": [SLUG]}

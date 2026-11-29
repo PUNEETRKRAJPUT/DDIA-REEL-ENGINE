@@ -435,6 +435,7 @@ function usage(data) {
     entry.requests += row.state === "Not sent" ? 0 : 1;
     groups.set(row.episode, entry);
   }
+  const benchmark = u.benchmark;
   return intro("API usage", "Read-only view of the authoritative local pilot ledger.") + `
     <div class="summary-strip usage-strip">
       <div class="summary-metric"><span>Settled usage</span><strong class="amount">${money(u.settled)}</strong><small>Ledger settlements at verified rates</small></div>
@@ -443,6 +444,19 @@ function usage(data) {
       <div class="summary-metric"><span>Requests</span><strong>${u.request_count ?? "—"}</strong><small>Includes unresolved dispatches</small></div>
     </div>
     ${failure(data)}
+    ${benchmark ? `<section class="panel"><div class="panel-head"><div><h2>MVCC model benchmark</h2>
+      <p>${txt(benchmark.selected || "Model selection pending")}</p></div><span class="mono">${money(benchmark.settled)}</span></div>
+      <div class="table-scroll" tabindex="0" aria-label="Scrollable benchmark results"><table>
+        <thead><tr><th scope="col">Model</th><th scope="col">Effort</th><th scope="col">Stage</th>
+        <th scope="col">Result</th><th scope="col">Settled</th></tr></thead>
+        <tbody>${benchmark.rows.map((row) => `<tr><td>${txt(row.model)}</td><td>${txt(pretty(row.effort))}</td>
+        <td>${txt(row.stage.replace(/^Benchmark /, ""))}</td><td>${txt(row.result || row.state)}</td>
+        <td class="mono">${money(row.actual)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="panel-body"><p>${txt(benchmark.outcome || "Educational review pending.")}</p>
+        ${data.packages.some((pack) => pack.id === "mvcc" && pack.collection === "model-benchmark"
+          && pack.media_pass && pack.spec_matches)
+          ? '<a class="inline-link" href="#/episode/mvcc/model-benchmark">Open benchmark draft</a>' : ""}
+        ${benchmark.reserved ? `<p class="muted">${money(benchmark.reserved)} held in the ledger pending reconciliation.</p>` : ""}</div></section>` : ""}
     <section class="panel"><div class="panel-head"><h2>Spend by episode</h2></div><div class="panel-body">
       ${groups.size ? `<dl class="facts">${Array.from(groups, ([id, group]) =>
         `<div><dt>${txt(state.data.lessons.find((r) => r.id === id)?.topic || id)} · ${group.requests} requests</dt>

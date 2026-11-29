@@ -16,6 +16,15 @@ MAX_ATTEMPTS = 3
 MAX_REQUEST_BYTES = 128_000
 MAX_RESPONSE_BYTES = 262_144
 PROJECT_ID = re.compile(r"proj_[a-zA-Z0-9_-]{1,100}")
+# Only the published, undated GPT-6.2 API IDs, at global Standard short-context rates.
+COUNTED_MODELS = {
+    "gpt-6.2-astra": (Decimal("8"), Decimal("40")),
+    "gpt-6.2-sol": (Decimal("2"), Decimal("10")),
+}
+SHORT_CONTEXT_LIMIT = 272_000
+CACHE_READ_FACTOR = Decimal(".05")
+CACHE_WRITE_FACTORS = (Decimal("1.25"), Decimal("2.5"))
+COUNT_FIELDS = ("model", "input", "truncation", "reasoning", "text")
 
 
 class AuthoringError(ValueError):
@@ -28,6 +37,10 @@ class NotSent(Exception):
 
 def strict_json(text):
     return json.loads(text, object_pairs_hook=unique_object, parse_constant=nonfinite)
+
+
+def experiment_stage_id(project, experiment, reel_id, stage):
+    return spec_digest({"project": project, "experiment": experiment, "reel": reel_id, "stage": stage})
 
 
 @dataclass(frozen=True)
@@ -58,7 +71,14 @@ class Pricing:
                 or not all(rate.is_finite() and 0 < rate <= 10_000 for rate in
                            (self.input_rate, self.output_rate))):
             raise AuthoringError("Missing or invalid model limits, prices, funding or retry count")
-        if self.maximum > min(REQUEST_CAP, self.funded_microdollars):
+        if self.counted:
+            if (COUNTED_MODELS[self.model] != (self.input_rate, self.output_rate)
+                    or self.context_tokens != 1_050_000 or not self.project_id
+                    or self.max_attempts != 1):
+                raise AuthoringError("Counted pricing requires the verified GPT-6.2 rates and a one-attempt project")
+            if self.cost(0, self.max_output_tokens) >= min(REQUEST_CAP, self.funded_microdollars):
+                raise AuthoringError("Output allowance alone exhausts the per-request cap")
+        elif self.maximum > min(REQUEST_CAP, self.funded_microdollars):
             raise AuthoringError("Maximum request estimate exceeds the funded per-request cap")
         if self.project_id is not None and (
                 not isinstance(self.project_id, str) or not PROJECT_ID.fullmatch(self.project_id)):
@@ -72,7 +92,23 @@ class Pricing:
     @property
     def maximum(self):
         # The verified model context limit bounds accepted text input, including framing.
+        if self.counted:
+            raise AuthoringError("This model requires an input count for the exact request")
         return self.cost(self.context_tokens, self.max_output_tokens)
+
+    @property
+    def counted(self):
+        return self.model in COUNTED_MODELS
+
+    def counted_bound(self, count):
+        if type(count) is not int or not 1 <= count <= SHORT_CONTEXT_LIMIT:
+            raise AuthoringError("Missing or invalid verified input count")
+        input_limit = count + max(256, (count + 7) // 8)
+        if input_limit > SHORT_CONTEXT_LIMIT:
+            raise AuthoringError("Counted request may cross the verified short-context tier")
+        # Reserve every input token at the highest documented cache-write price.
+        limit = self.cost(input_limit * max(CACHE_WRITE_FACTORS), self.max_output_tokens)
+        return input_limit, limit
 
 
 def load_pricing(path):
@@ -80,10 +116,12 @@ def load_pricing(path):
         data = strict_json(path.read_text(encoding="utf-8"))
         if data["currency"] != "USD" or data["service_tier"] != "default":
             raise ValueError("Use USD standard-tier text pricing")
-        if not isinstance(data["model"], str) or not re.fullmatch(
-            r".+-[0-9]{4}-[0-9]{2}-[0-9]{2}", data["model"]
+        if not isinstance(data["model"], str) or (
+            data["model"] not in COUNTED_MODELS and not re.fullmatch(
+                r".+-[0-9]{4}-[0-9]{2}-[0-9]{2}", data["model"]
+            )
         ):
-            raise ValueError("Use a dated model snapshot ID for live pricing")
+            raise ValueError("Use a dated model snapshot or a verified GPT-6.2 API ID")
         for key in ("input_usd_per_million", "output_usd_per_million"):
             if not isinstance(data[key], str) or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,8})?", data[key]):
                 raise ValueError(f"{key} must be an exact decimal string")
@@ -116,7 +154,16 @@ class OpenAITransport:
         self.project_id = project_id
 
     def send(self, stage, body, request_id):
-        connection = HTTPSConnection("api.openai.com", timeout=150)
+        return self._post("/v1/responses", body, request_id)
+
+    def count(self, body, request_id):
+        response = self._post("/v1/responses/input_tokens", body, request_id, timeout=30)
+        if not isinstance(response, dict) or response.get("object") != "response.input_tokens":
+            raise AuthoringError("Invalid response from the input token counting endpoint")
+        return response.get("input_tokens")
+
+    def _post(self, path, body, request_id, timeout=150):
+        connection = HTTPSConnection("api.openai.com", timeout=timeout)
         try:
             try:
                 connection.connect()
@@ -128,7 +175,7 @@ class OpenAITransport:
             }
             if self.project_id is not None:
                 headers["OpenAI-Project"] = self.project_id
-            connection.request("POST", "/v1/responses", body=body, headers=headers)
+            connection.request("POST", path, body=body, headers=headers)
             response = connection.getresponse()
             if response.status != 200:
                 raise AuthoringError(f"Responses API returned HTTP {response.status}")
@@ -140,14 +187,17 @@ class OpenAITransport:
             connection.close()
 
 
-def trustworthy_cost(payload, pricing):
+def trustworthy_cost(payload, pricing, *, input_limit=None):
     if (not isinstance(payload, dict) or payload.get("model") != pricing.model
             or payload.get("service_tier") != "default"):
         raise AuthoringError("The returned model or service tier does not match verified pricing")
     usage = payload.get("usage")
     if not isinstance(usage, dict):
         raise AuthoringError("Response lacks trustworthy token usage")
-    limits = {"input_tokens": pricing.context_tokens, "output_tokens": pricing.max_output_tokens}
+    if pricing.counted and input_limit is None:
+        raise AuthoringError("Counted response lacks a pre-dispatch input limit")
+    limits = {"input_tokens": input_limit or pricing.context_tokens,
+              "output_tokens": pricing.max_output_tokens}
     for field, limit in limits.items():
         if type(usage.get(field)) is not int or not 0 <= usage[field] <= limit:
             raise AuthoringError(f"Response has invalid {field}")
@@ -155,7 +205,27 @@ def trustworthy_cost(payload, pricing):
             or usage["total_tokens"] != usage["input_tokens"] + usage["output_tokens"]
             or usage["input_tokens"] <= 0):
         raise AuthoringError("Response token totals are inconsistent")
-    return pricing.cost(usage["input_tokens"], usage["output_tokens"])
+    if not pricing.counted:
+        return pricing.cost(usage["input_tokens"], usage["output_tokens"])
+
+    inputs = usage.get("input_tokens_details")
+    outputs = usage.get("output_tokens_details")
+    if not isinstance(inputs, dict) or not isinstance(outputs, dict):
+        raise AuthoringError("Counted response lacks cache or reasoning usage")
+    writes = inputs.get("cache_write_tokens_details")
+    if not isinstance(writes, dict):
+        raise AuthoringError("Counted response lacks cache lifetime usage")
+    cached, written = (inputs.get(key) for key in ("cached_tokens", "cache_write_tokens"))
+    short, extended = (writes.get(key) for key in ("ttl_30m_tokens", "ttl_12h_tokens"))
+    reasoning = outputs.get("reasoning_tokens")
+    if (any(type(n) is not int or n < 0 for n in (cached, written, short, extended, reasoning))
+            or short + extended != written or cached + written > usage["input_tokens"]
+            or reasoning > usage["output_tokens"]):
+        raise AuthoringError("Response cache or reasoning token totals are inconsistent")
+    rated_input = (usage["input_tokens"] - cached - written + cached * CACHE_READ_FACTOR
+                   + short * CACHE_WRITE_FACTORS[0] + extended * CACHE_WRITE_FACTORS[1])
+    # output_tokens includes visible text, reasoning and other billed output tokens.
+    return pricing.cost(rated_input, usage["output_tokens"])
 
 
 def response_document(payload):
@@ -188,13 +258,26 @@ class BudgetedClient:
     def __init__(self, ledger, pricing, transport):
         self.ledger, self.pricing, self.transport = ledger, pricing, transport
 
-    def request(self, reel_id, stage, messages, *, output_format=None, once=None):
+    def request(self, reel_id, stage, messages, *, output_format=None, once=None, effort=None):
         self.pricing.check()
         payload = {
             "model": self.pricing.model, "store": False, "service_tier": "default",
             "max_output_tokens": self.pricing.max_output_tokens, "input": messages,
             "truncation": "disabled", "text": {"format": output_format or {"type": "json_object"}},
         }
+        if self.pricing.counted:
+            if (effort not in ("medium", "high") or not once
+                    or not isinstance(messages, list) or not messages
+                    or any(not isinstance(item, dict) or set(item) != {"role", "content"}
+                           or item["role"] not in ("developer", "user")
+                           or not isinstance(item["content"], str) for item in messages)
+                    or not isinstance(output_format, dict)
+                    or output_format.get("type") != "json_schema" or output_format.get("strict") is not True):
+                raise AuthoringError("Counted requests require an experiment, explicit effort, text and a strict schema")
+            payload["reasoning"] = {"effort": effort}
+            payload["prompt_cache_options"] = {"ttl": "30m"}
+        elif effort is not None:
+            raise AuthoringError("Explicit reasoning effort is only enabled for verified counted models")
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         if len(body) > MAX_REQUEST_BYTES:
             raise AuthoringError("Authoring request exceeds the local size limit")
@@ -202,8 +285,7 @@ class BudgetedClient:
         if self.pricing.project_id is not None:
             request_identity["project"] = self.pricing.project_id
         digest = spec_digest(request_identity)
-        logical_id = spec_digest({"project": self.pricing.project_id, "experiment": once,
-                                  "reel": reel_id, "stage": stage}) if once else digest
+        logical_id = experiment_stage_id(self.pricing.project_id, once, reel_id, stage) if once else digest
         for attempt in range(self.pricing.max_attempts):
             request_id = f"{logical_id}-{attempt + 1}"
             previous = self.ledger.result(request_id)
@@ -216,12 +298,25 @@ class BudgetedClient:
                 return response_document(response), {"request_id": request_id, "cache_hit": True,
                                                      "usage": response["usage"],
                                                      "usage_upper_microdollars": actual}
-            self.ledger.reserve(request_id, reel_id, self.pricing.maximum, require_known=True)
+            input_limit, counted_input = None, None
+            if self.pricing.counted:
+                # The documented counting request takes all fields affecting the
+                # model input. Generation-only switches are fixed in payload.
+                count_body = json.dumps({key: payload[key] for key in COUNT_FIELDS},
+                                        ensure_ascii=False, allow_nan=False).encode("utf-8")
+                try:
+                    counted_input = self.transport.count(count_body, f"{request_id}-count")
+                except (OSError, ValueError, NotSent) as exc:
+                    raise AuthoringError(f"Input counting failed before generation: {exc}") from exc
+                input_limit, maximum = self.pricing.counted_bound(counted_input)
+            else:
+                maximum = self.pricing.maximum
+            self.ledger.reserve(request_id, reel_id, maximum, require_known=True)
             try:
                 started = monotonic()
                 response = self.transport.send(stage, body, request_id)
                 latency = round(monotonic() - started, 3)
-                actual = trustworthy_cost(response, self.pricing)
+                actual = trustworthy_cost(response, self.pricing, input_limit=input_limit)
                 if once:
                     response = {**response, "_reelengine_digest": digest}
                 self.ledger.settle(request_id, actual, response=response)
@@ -230,8 +325,10 @@ class BudgetedClient:
                 continue
             except Exception as exc:
                 raise BudgetError(f"Request outcome requires reconciliation; reserved ID {request_id}") from exc
-            return response_document(response), {"request_id": request_id, "cache_hit": False,
-                                                 "api_latency_seconds": latency, "usage": response["usage"],
-                                                 "usage_upper_microdollars": actual,
-                                                 "reserved_upper_microdollars": self.pricing.maximum}
+            receipt = {"request_id": request_id, "cache_hit": False, "api_latency_seconds": latency,
+                       "usage": response["usage"], "usage_upper_microdollars": actual,
+                       "reserved_upper_microdollars": maximum}
+            if self.pricing.counted:
+                receipt.update(counted_input_tokens=counted_input, input_token_limit=input_limit)
+            return response_document(response), receipt
         raise AuthoringError("All bounded pre-dispatch attempts were exhausted")

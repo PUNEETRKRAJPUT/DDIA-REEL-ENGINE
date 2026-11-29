@@ -1,5 +1,24 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## GPT-6.2 MVCC quality benchmark
+
+**Selected Astra at high effort for the MVCC script, then Sol at medium effort for storyboard translation and advisory verification.** The same objective, source bundle, prompt, strict output schema and 8,192-token generation allowance were used for all four script trials. The educational review scored masked scripts on mechanism, assumptions, story and production use, trade-offs, animation readiness, and retrieval or transfer. It evaluated one script per setting. [Astra model card](https://developers.openai.com/api/docs/models/gpt-6.2-astra) · [Sol model card](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+
+| Script model | Score | Spoken words | Of output, reasoning tokens | Latency | Settled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sol medium | 28/30 | 190 | 707 | 26.96 s | $0.026094 |
+| Sol high | 27/30 | 200 | 1,515 | 35.29 s | $0.034514 |
+| Astra medium | 26/30 | 165 | 0 reported | 23.12 s | $0.067934 |
+| Astra high | 29/30 | 184 | 1,284 | 57.59 s | $0.122854 |
+
+Four responses completed and all four met the narration length gate. Zero passed the full strict script gate on the first attempt. Each used exact quoted evidence with source URLs in place of the manifest IDs. A deterministic exact-URL and exact-quotation mapping recovered three scripts. Sol medium still had two underscored claim IDs that violate ReelEngine's slug schema. Astra high offered the strongest story and transfer question. It opens on two prices in one quote and then moves the writer's commit to after `BEGIN` and before the first `SELECT`. Its quiz tests whether the viewer can apply the snapshot boundary to that different timing.
+
+Sol's storyboard needed local text-fit edits and a correction to display the statement snapshot as reader state. Its advisory verification supported all four claims and raised six issues. Independent review resolved them against PostgreSQL's documentation and a PostgreSQL 18.7 replay. The corresponding reads returned 12 then 15 at Read Committed, 12 twice at Repeatable Read, and 15 twice when the writer committed between `BEGIN` and the reader's first query. The final storyboard shows the intervening commit, and the quiz reveal holds 0.65 seconds after the answer. The selected 184-word narration received zero local rewrites. [PostgreSQL isolation](https://www.postgresql.org/docs/19/transaction-iso.html#XACT-REPEATABLE-READ) · [Routine VACUUM](https://www.postgresql.org/docs/19/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
+
+The benchmark settled **$0.287018** across six generation requests, with zero retries and zero unresolved reservations. The finalist's three stages cost **$0.158476**. The MVCC ledger total including its previous attempt is $0.291920. The pilot ledger now totals $0.351607. The largest request hold was $0.360920. The existing Responses Write key could use the free input count endpoint. The provider count matched reported input on all six requests. The new bound reserves a framing allowance, the highest documented cache-write price, and all output including reasoning. Settlement uses the recorded cache usage and standard rates. The benchmark is closed. [Input-count billing](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens) · [Pricing](https://developers.openai.com/api/docs/pricing) · [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+The 78.00-second draft in `drafts/model-benchmark/videos/mvcc/` used the existing Heart and Pillow renderer. Its 19 cues matched 168 of 184 script words in the local recognizer, and it passed 8/8 media checks. The full local render and audit took 67.81 seconds. Sampled frames show the commit and both outcomes. Continuous listening, phone playback and learner retention remain unmeasured. Studio API usage shows the model recommendation, gates, scores and reconciled ledger costs. The render appears as an additional read-only benchmark variant alongside the earlier offline draft.
+
 ## ReelEngine Studio
 
 The local-first dashboard is running at [127.0.0.1:8765](http://127.0.0.1:8765/). Launch it with `python -m studio` from the existing engine environment after installing `requirements-studio.txt`. It shows the 15-lesson sprint, 14 proposed modules, eight current draft reels, and historical render packages. MVCC, Write Skew and Deadlocks are labeled as offline transaction drafts with their independent technical review records. The failed live MVCC attempt remains visible on Overview and API usage.
