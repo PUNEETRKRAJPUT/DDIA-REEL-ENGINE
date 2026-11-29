@@ -1,25 +1,29 @@
 """Reusable visual components for portrait lessons."""
 
 import math
+import re
 from bisect import bisect_right
 from functools import lru_cache
 
 from PIL import Image, ImageColor
 
-from canvas import Canvas, H, W, font, pt
+from canvas import Canvas, H, W, pt
+from design import COMPOSITION, MOTION, PALETTE, typeface
 
-BG = "#0C1422"
-PANEL = "#121F32"
-CARD = "#18283D"
-LINE = "#2C3F58"
-INK = "#F3F7FC"
-MUTED = "#ACBED3"
-MINT = "#70F0CE"
+BG = PALETTE["background"]
+PANEL = PALETTE["panel"]
+CARD = PALETTE["card"]
+LINE = PALETTE["line"]
+INK = PALETTE["text"]
+MUTED = PALETTE["secondary"]
+MINT = PALETTE["success"]
 TONES = {
-    "neutral": MUTED, "info": "#91BDFF", "good": MINT,
-    "warn": "#FFD285", "error": "#FF9DA5",
+    "neutral": MUTED, "info": PALETTE["information"], "good": MINT,
+    "warn": PALETTE["pending"], "error": PALETTE["failure"],
 }
-STAGE = (48, 370, 560, 476)
+STAGE = tuple(COMPOSITION["stage"])
+CAPTION = tuple(COMPOSITION["caption"])
+STAGE_BOX = (pt(STAGE[0]), pt(STAGE[1]), pt(STAGE[0] + STAGE[2]) + 1, pt(STAGE[1] + STAGE[3]) + 1)
 SLOTS = {
     "top": (106, 393, 444, 132),
     "bottom": (106, 635, 444, 130),
@@ -109,10 +113,11 @@ class ReelCanvas(Canvas):
     def __init__(self, im=None):
         super().__init__(im if im is not None else Image.new("RGB", (W, H), BG))
 
-    def fit(self, text, x, y, width, size, minimum, *, lines=1, color=INK, bold=True):
+    def fit(self, text, x, y, width, size, minimum, *, lines=1, color=INK, bold=True,
+            role=None, emphasis=()):
         words = text.split("\n")
         for candidate in range(size, minimum - 1, -1):
-            face = font(candidate, bold)
+            face = typeface(role or ("heading" if bold else "body"), candidate)
             rows = []
             for paragraph in words:
                 row = ""
@@ -126,20 +131,27 @@ class ReelCanvas(Canvas):
                 rows.append(row)
             if len(rows) <= lines and all(self.d.textlength(row, font=face) <= pt(width) for row in rows):
                 for index, row in enumerate(rows):
-                    self.d.text((pt(x), pt(y + index * candidate * 1.10)), row,
-                                font=face, fill=color, anchor="lt")
+                    position = (pt(x), pt(y + index * candidate * 1.12))
+                    self.d.text(position, row, font=face, fill=color, anchor="lt")
+                    for term in emphasis:
+                        for hit in re.finditer(re.escape(term), row, re.IGNORECASE):
+                            offset = self.d.textlength(row[:hit.start()], font=face)
+                            self.d.text((position[0] + offset, position[1]), hit[0], font=face,
+                                        fill=PALETTE["accent"], anchor="lt")
                 return
         raise ValueError(f"Text does not fit ({width} wide, {lines} lines): {text!r}")
 
-    def node(self, item, box):
+    def node(self, item, box, active=None, lift=0):
         x, y, width, height = box
         color = TONES[item["tone"]]
-        self.rect(x, y, width, height, CARD, LINE, 18)
-        self.circle(x + 21, y + 24, 4, color)
-        self.fit(item["label"].upper(), x + 33, y + 16, width - 49, 17, 14, color=color)
-        self.fit(item["value"], x + 16, y + 43, width - 32, 40, 29)
-        self.fit(item["detail"], x + 16, y + 93, width - 32, 20, 16,
-                 color=MUTED, bold=False)
+        label = tint(color, CARD, .68) if active is False else color
+        value = MUTED if active is False else INK
+        self.rect(x, y, width, height, CARD, label if active else LINE, 18)
+        self.circle(x + 21, y + 24, 4, label)
+        self.fit(item["label"].upper(), x + 33, y + 16, width - 49, 17, 14, color=label)
+        self.fit(item["value"], x + 16, y + 43 + lift, width - 32, 40, 26, color=value)
+        self.fit(item["detail"], x + 16, y + 90, width - 32, 18, 16,
+                 lines=2, color=MUTED, bold=False)
 
     def list_card(self, item, x, y, width, height):
         color = TONES[item["tone"]]
@@ -150,10 +162,10 @@ class ReelCanvas(Canvas):
         self.fit(item["detail"], x + 31, y + 94, width - 54, 22, 17, color=MUTED, bold=False)
 
 
-def masthead(canvas, episode):
-    canvas.rect(49, 134, 31, 4, MINT, r=2)
-    canvas.fit("BEYOND / CRUD", 92, 123, 245, 22, 20)
-    canvas.fit(f"{episode['number']:02d} / {episode['topic'].upper()}", 49, 154, 548, 18, 14,
+def masthead(canvas, episode, top=123):
+    canvas.rect(49, top + 11, 31, 4, MINT, r=2)
+    canvas.fit("BEYOND / CRUD", 92, top, 245, 22, 20)
+    canvas.fit(f"{episode['number']:02d} / {episode['topic'].upper()}", 49, top + 31, 548, 18, 14,
                color=MUTED)
 
 
@@ -168,16 +180,27 @@ def scene_base(episode, scene):
     return canvas.im
 
 
-def routes(canvas, visual, nodes):
+def routes(canvas, visual, nodes, active=(), shown=None):
     for x in range(68, 594, 18):
         for y in range(398, 775, 18):
-            canvas.circle(x, y, 1, "#22324A")
-    directions = dict.fromkeys((event["from"], event["to"]) for event in visual.get("events", []))
+            canvas.circle(x, y, 1, PALETTE["grid"])
+    shown = frozenset(nodes) if shown is None else shown
+    directions = dict.fromkeys((event["from"], event["to"]) for event in visual.get("events", [])
+                               if event["from"] in shown and event["to"] in shown)
     for start, end in directions:
         track = route(start, end)
         canvas.line(track.points, LINE, 2)
+        tip, _ = track.position(.88)
+        behind, _ = track.position(.81)
+        dx, dy = tip[0] - behind[0], tip[1] - behind[1]
+        length = math.hypot(dx, dy)
+        dx, dy = dx / length, dy / length
+        left = (tip[0] - dx * 8 - dy * 4, tip[1] - dy * 8 + dx * 4)
+        right = (tip[0] - dx * 8 + dy * 4, tip[1] - dy * 8 - dx * 4)
+        canvas.line((left, tip, right), PALETTE["track_arrow"], 2)
     for slot, node in nodes.items():
-        canvas.node(node, SLOTS[slot])
+        if slot in shown:
+            canvas.node(node, SLOTS[slot], slot in active if active else None)
     for start, end in directions:
         track = route(start, end)
         for port in (track.points[0], track.points[-1]):
@@ -201,7 +224,7 @@ def packet(canvas, event, progress, phase):
     canvas.line(track.segment(0, distance), tint(color, PANEL, .65), 4)
     canvas.circle(*track.points[0], 6, color)
     if progress >= 1:
-        pulse = 1 - ease((phase - event["end"]) / .09)
+        pulse = 1 - ease((phase - event["end"]) / MOTION["state_pulse_phase"])
         if pulse > 0:
             # Keep the pulse within the card's 16-unit text inset.
             canvas.circle(x, y, 9 + (1 - pulse) * 6, tint(color, PANEL, .42 * pulse))
@@ -239,12 +262,49 @@ def flow_status(canvas, visual, event, amount):
             if event.get("drop"):
                 color = TONES["info"]
         else:
-            status = "DROPPED" if event.get("drop") else "DELIVERED"
+            status = "DROPPED" if event.get("drop") else event.get("status", "delivered").upper()
             label = event["label"]
     canvas.rect(72, 781, 510, 50, BG, r=10)
-    canvas.rect(82, 791, 106, 29, tint(color, BG, .13), r=7)
-    canvas.fit(status, 91, 798, 89, 16, 14, color=color)
-    canvas.fit(label, 199, 793, 367, 22, 16, lines=2, color=INK)
+    canvas.rect(82, 791, 116, 29, tint(color, BG, .13), r=7)
+    canvas.fit(status, 91, 798, 98, 16, 13, color=color)
+    canvas.fit(label, 210, 793, 356, 22, 16, lines=2, color=INK)
+
+
+def flow_timeline(canvas, events, phase):
+    if len(events) < 2:
+        return
+    x, width = 82, 490
+    canvas.rect(x, 774, width, 2, LINE, r=1)
+    for event in events:
+        color = TONES[event["tone"]] if phase >= event["end"] else LINE
+        canvas.circle(x + width * event["end"], 775, 3, color)
+
+
+def cue_synced_visual(visual, windows):
+    events = visual.get("events", [])
+    if not events or "cue" not in events[0]:
+        return visual
+    mapped = []
+    for event in events:
+        start, end = windows[event["cue"]]
+        if start >= end:
+            raise ValueError("An anchored event has no narration time")
+        mapped.append({**event, "start": start + (end - start) * event["start"],
+                       "end": start + (end - start) * event["end"]})
+    return {**visual, "events": mapped}
+
+
+def progressive_slots(visual, phase):
+    events = visual.get("events", [])
+    if not visual.get("progressive") or not events:
+        return frozenset(visual["nodes"])
+    shown = {events[0]["from"]}
+    for event in events:
+        if phase >= max(0, event["start"] - .12):
+            shown.update((event["from"], event["to"]))
+            if phase >= event["end"]:
+                shown.update(event.get("updates", {}))
+    return frozenset(shown)
 
 
 def draw_quiz(canvas, visual, phase):
@@ -265,61 +325,126 @@ def draw_quiz(canvas, visual, phase):
         canvas.rect(76, 813, max(1, 501 * phase), 4, MINT, r=2)
 
 
+def draw_cards(canvas, items, seconds):
+    for index, item in enumerate(items):
+        y = (438 if len(items) == 2 else 401) + index * (174 if len(items) == 2 else 141)
+        offset = 15 * (1 - ease((seconds - index * .07) / MOTION["entry_seconds"]))
+        canvas.list_card(item, 73, y + offset, 510, 131)
+
+
+def draw_code(canvas, visual, cue_index):
+    canvas.fit(visual["language"].upper(), 80, 412, 485, 19, 16, color=PALETTE["accent"], role="code")
+    for index, line in enumerate(visual["lines"]):
+        y = 465 + 62 * index
+        active = index in visual["highlights"][cue_index]
+        color = INK if active else MUTED
+        if active:
+            canvas.rect(70, y - 7, 515, 53, CARD, LINE, 9)
+            canvas.rect(75, y + 2, 3, 32, PALETTE["accent"], r=1)
+        canvas.fit(str(index + 1), 88, y + 5, 28, 19, 17, color=MUTED, role="code")
+        indent = 12 if line.startswith(" ") else 0
+        canvas.fit(line, 124 + indent, y, 448 - indent, 26, 19, color=color, role="code")
+
+
+def focus_stage(canvas, scale):
+    stage = canvas.im.crop(STAGE_BOX)
+    width, height = stage.size
+    inset = stage.resize((round(width * scale), round(height * scale)), Image.Resampling.BICUBIC)
+    canvas.rect(*STAGE, PANEL, LINE, 25)
+    canvas.im.paste(inset, (STAGE_BOX[0] + (width - inset.width) // 2,
+                            STAGE_BOX[1] + (height - inset.height) // 2))
+
+
 class ScenePainter:
-    def __init__(self, episode, scene, beat_index):
+    def __init__(self, episode, scene, beat_index, cue_windows=None):
         self.scene = scene
         self.base = scene_base(episode, scene)
-        self.visual = scene["beats"][beat_index]["visual"]
+        self.beat = scene["beats"][beat_index]
+        count = len(self.beat["cues"])
+        windows = cue_windows if cue_windows is not None else [(i / count, (i + 1) / count) for i in range(count)]
+        self.visual = cue_synced_visual(self.beat["visual"], windows)
         self.beat_index = beat_index
 
-    @lru_cache(maxsize=10)
-    def background(self, ended):
+    @lru_cache(maxsize=24)
+    def background(self, ended, active, shown):
         canvas = ReelCanvas(self.base.copy())
         if self.visual["type"] == "flow":
             nodes = self.visual["nodes"].copy()
             for event in self.visual.get("events", [])[:ended]:
                 nodes.update(event.get("updates", {}))
-            routes(canvas, self.visual, nodes)
+            routes(canvas, self.visual, nodes, active, shown)
         return canvas.im
 
-    def frame(self, phase, seconds, progress, cue):
+    def frame(self, phase, seconds, progress, cue, cue_index=0, previous_stage=None):
         visual = self.visual
         if visual["type"] == "flow":
             events = visual.get("events", [])
             ended = sum(event["end"] <= phase for event in events)
-            canvas = ReelCanvas(self.background(ended).copy())
-            _, event, amount = flow_state(visual, phase)
+            nodes, event, amount = flow_state(visual, phase)
+            active = (event["from"], event["to"]) if event else ()
+            shown = progressive_slots(visual, phase)
+            canvas = ReelCanvas(self.background(ended, active, shown).copy())
             if event:
                 packet(canvas, event, amount, phase)
+                age = (phase - event["end"]) / MOTION["state_pulse_phase"]
+                if 0 <= age < 1:
+                    for slot in event.get("updates", {}):
+                        if re.fullmatch(r"\d[\d.,]*", nodes[slot]["value"]):
+                            canvas.node(nodes[slot], SLOTS[slot], True, 7 * (1 - ease(age)))
+            flow_timeline(canvas, events, phase)
             flow_status(canvas, visual, event, amount)
         else:
             canvas = ReelCanvas(self.base.copy())
             if visual["type"] == "cards":
-                items = visual["cards"]
-                for index, item in enumerate(items):
-                    y = (438 if len(items) == 2 else 401) + index * (174 if len(items) == 2 else 141)
-                    offset = 15 * (1 - ease((seconds - index * .07) / .26))
-                    canvas.list_card(item, 73, y + offset, 510, 131)
+                draw_cards(canvas, visual["cards"], seconds)
+            elif visual["type"] == "code":
+                draw_code(canvas, visual, cue_index)
             else:
                 draw_quiz(canvas, visual, phase)
 
+        if self.beat.get("focus") and seconds < MOTION["hook_focus_seconds"]:
+            focus_stage(canvas, .95 + .05 * ease(seconds / MOTION["hook_focus_seconds"]))
+        if previous_stage is not None and seconds < MOTION["scene_transition_seconds"]:
+            part = ease(seconds / MOTION["scene_transition_seconds"])
+            canvas.im.paste(Image.blend(previous_stage, canvas.im.crop(STAGE_BOX), part), STAGE_BOX[:2])
         if self.beat_index == 0 and seconds < .22:
             # A short section-marker sweep marks a cut without overlapping text.
             canvas.rect(49, 350, max(1, 560 * ease(seconds / .22)), 3, TONES["info"], r=1)
         canvas.rect(49, 1091, 560, 4, LINE, r=2)
         canvas.rect(49, 1091, max(1, 560 * progress), 4, MINT, r=2)
-        canvas.rect(49, 956, 560, 112, "#070D17", LINE, 18)
-        canvas.fit(cue, 70, 977, 518, 33, 29, lines=2)
+        canvas.rect(*CAPTION, PALETTE["caption"], LINE, 18)
+        canvas.fit(cue, CAPTION[0] + 21, CAPTION[1] + 21, CAPTION[2] - 42, 33, 27,
+                   lines=2, role="caption", emphasis=self.beat.get("emphasis", ()))
         return canvas.im
 
 
 def thumbnail(episode):
     canvas = ReelCanvas()
-    masthead(canvas, episode)
-    canvas.rect(48, 368, 560, 477, PANEL, LINE, 28)
-    canvas.fit(episode["topic"].upper(), 78, 441, 498, 24, 18, color=MINT)
-    canvas.fit(episode["cover"], 76, 507, 503, 72, 45, lines=2)
-    canvas.rect(79, 733, 110, 6, MINT, r=3)
+    masthead(canvas, episode, top=208)
+    canvas.fit(episode["cover"], 47, 291, 565, 76, 46, lines=2)
+    canvas.rect(49, 480, 83, 5, MINT, r=2)
+
+    visuals = [beat["visual"] for scene in episode["scenes"] for beat in scene["beats"]]
+    subject = next((part for part in visuals if part["type"] == "flow" and part.get("events")),
+                   visuals[0])
+    preview = ReelCanvas()
+    preview.rect(*STAGE, PANEL, LINE, 25)
+    if subject["type"] == "flow":
+        routes(preview, subject, subject["nodes"])
+        if subject.get("events"):
+            first = subject["events"][0]
+            phase = first["start"] + .67 * (first["end"] - first["start"])
+            packet(preview, first, .67, phase)
+        flow_status(preview, subject, None, 0)
+    elif subject["type"] == "cards":
+        draw_cards(preview, subject["cards"], 1)
+    elif subject["type"] == "code":
+        draw_code(preview, subject, 0)
+    else:
+        draw_quiz(preview, subject, .5)
+    x, y, width, height = STAGE
+    panel = preview.im.crop((pt(x), pt(y), pt(x + width) + 1, pt(y + height) + 1))
+    canvas.im.paste(panel, (pt(x), pt(520)))
     return canvas.im
 
 
@@ -332,5 +457,5 @@ def preflight(episode):
             for event in beat["visual"].get("events", []):
                 checkpoints.extend(((event["start"] + event["end"]) / 2, event["end"]))
             for phase in checkpoints:
-                for cue in beat["cues"]:
-                    painter.frame(phase, 1, .5, cue)
+                for cue_index, cue in enumerate(beat["cues"]):
+                    painter.frame(phase, 1, .5, cue, cue_index)

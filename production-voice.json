@@ -1,0 +1,9 @@
+{
+  "voice_id": "af_heart",
+  "speed": 0.98,
+  "beat_gap_seconds": 0.16,
+  "pronunciations": {
+    "Read Committed": "Reed Committed",
+    "E7": "E seven"
+  }
+}

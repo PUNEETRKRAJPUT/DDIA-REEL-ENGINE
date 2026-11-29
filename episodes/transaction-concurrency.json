@@ -1,0 +1,430 @@
+{
+  "version": 1,
+  "id": "transaction-concurrency",
+  "number": 5,
+  "topic": "PostgreSQL concurrency",
+  "cover": "Why both saw an empty slot",
+  "objectives": [
+    "Trace two first reads of the same studio slot at Read Committed.",
+    "Explain why distinct booking IDs allow duplicates without a slot constraint.",
+    "Use a targeted conflict rule and handle an empty insert result."
+  ],
+  "prerequisites": [
+    "Basic transaction and isolation vocabulary.",
+    "Familiarity with INSERT and unique constraints."
+  ],
+  "assumptions": [
+    "Before either session writes, both issue a plain SELECT at PostgreSQL Read Committed.",
+    "Slot IDs are non-null and identify fixed studio blocks. The constraint is nondeferrable."
+  ],
+  "tradeoffs": [
+    "The unique slot constraint can make the second writer wait while the first transaction is open.",
+    "For variable time ranges, equal start times and overlapping intervals are different constraints."
+  ],
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL 19: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED"
+    },
+    "uniqueness": {
+      "title": "PostgreSQL 19: Index Uniqueness Checks",
+      "url": "https://www.postgresql.org/docs/19/index-unique-checks.html"
+    },
+    "insert": {
+      "title": "PostgreSQL 19: INSERT",
+      "url": "https://www.postgresql.org/docs/19/sql-insert.html"
+    }
+  },
+  "claims": {
+    "c1": {
+      "text": "At PostgreSQL Read Committed, a plain first SELECT uses a snapshot taken when the statement begins. Both sessions can see the slot as empty if they read it before either inserts.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "c2": {
+      "text": "A nondeferrable unique constraint enforces equality on its key. A conflicting insert can wait for the first transaction to finish before PostgreSQL checks the key again.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "c3": {
+      "text": "When the first transaction commits a matching row, the competing insert cannot add another row with that unique slot key. If the first transaction rolls back, its row no longer blocks the slot.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "c4": {
+      "text": "A targeted ON CONFLICT DO NOTHING can skip the competing insert. In this one-row INSERT with RETURNING, a skipped insert returns no row.",
+      "sources": [
+        "insert"
+      ]
+    },
+    "c5": {
+      "text": "Two ranges can start at different times and still overlap, so a unique start time only prevents equal starts.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "c6": {
+      "text": "Without a slot uniqueness rule, two transactions can insert different booking IDs for the same slot and both commit after their initial empty reads.",
+      "sources": [
+        "isolation"
+      ]
+    }
+  },
+  "caption": "Studio slot seven is free in both reads. Two distinct booking IDs can still reserve it twice. Follow the write through a PostgreSQL unique constraint and see what the losing request gets back.",
+  "scenes": [
+    {
+      "label": "The booking race",
+      "title": "One slot, two requests",
+      "takeaway": "Both requests target studio slot seven.",
+      "claims": [
+        "c1"
+      ],
+      "beats": [
+        {
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "SESSION A",
+                "value": "Booking 41",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              },
+              {
+                "label": "SESSION B",
+                "value": "Booking 42",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              }
+            ]
+          },
+          "cues": [
+            "Two customers try to book the same recording studio.",
+            "Both want slot seven at ten.",
+            "Both get told the slot is free."
+          ],
+          "hold": 0.5
+        }
+      ]
+    },
+    {
+      "label": "Read Committed",
+      "title": "Both reads see empty",
+      "takeaway": "A first read can see no committed booking.",
+      "claims": [
+        "c1",
+        "c6"
+      ],
+      "beats": [
+        {
+          "visual": {
+            "type": "flow",
+            "signal": "Both first reads precede any writes",
+            "nodes": {
+              "top": {
+                "label": "POSTGRES",
+                "value": "No booking",
+                "detail": "Slot seven",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "SESSION A",
+                "value": "Booking 41",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              },
+              "right": {
+                "label": "SESSION B",
+                "value": "Booking 42",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.18,
+                "end": 0.38,
+                "tone": "info",
+                "label": "A sees no row",
+                "pending": "A checks slot seven",
+                "updates": {
+                  "left": {
+                    "label": "SESSION A",
+                    "value": "No row",
+                    "detail": "First check says free",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.57,
+                "end": 0.82,
+                "tone": "info",
+                "label": "B sees no row",
+                "pending": "B checks slot seven",
+                "updates": {
+                  "right": {
+                    "label": "SESSION B",
+                    "value": "No row",
+                    "detail": "First check says free",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ]
+          },
+          "cues": [
+            "At Read Committed, each query gets a fresh snapshot.",
+            "A reads before either write.",
+            "B does too. Both see an empty slot."
+          ],
+          "hold": 0
+        },
+        {
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "BOOKING 41",
+                "value": "Accepted",
+                "detail": "Slot seven",
+                "tone": "warn"
+              },
+              {
+                "label": "BOOKING 42",
+                "value": "Accepted",
+                "detail": "Slot seven",
+                "tone": "error"
+              }
+            ]
+          },
+          "cues": [
+            "Suppose only the booking ID is unique.",
+            "Both inserts can commit with different IDs.",
+            "You now have two bookings for one slot."
+          ],
+          "hold": 1.1
+        }
+      ]
+    },
+    {
+      "label": "Unique slot",
+      "title": "The second insert waits",
+      "takeaway": "The unique index checks the slot at write time.",
+      "claims": [
+        "c2",
+        "c3"
+      ],
+      "beats": [
+        {
+          "visual": {
+            "type": "flow",
+            "signal": "Both inserts target the same unique slot",
+            "nodes": {
+              "top": {
+                "label": "POSTGRES",
+                "value": "Unique slot",
+                "detail": "A fixed, required slot ID",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "SESSION A",
+                "value": "Booking 41",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              },
+              "right": {
+                "label": "SESSION B",
+                "value": "Booking 42",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.1,
+                "end": 0.34,
+                "tone": "good",
+                "label": "A inserts slot seven",
+                "pending": "A sends its insert",
+                "updates": {
+                  "top": {
+                    "label": "POSTGRES",
+                    "value": "Uncommitted",
+                    "detail": "Booking 41 at slot 7",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.51,
+                "end": 0.76,
+                "tone": "warn",
+                "label": "B waits for A",
+                "pending": "B sends its insert",
+                "updates": {
+                  "right": {
+                    "label": "SESSION B",
+                    "value": "Waiting",
+                    "detail": "Same unique key",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ]
+          },
+          "cues": [
+            "Now make the slot ID unique.",
+            "A inserts first but has yet to commit.",
+            "B tries the same slot and waits.",
+            "If A rolls back, B can take the slot."
+          ],
+          "hold": 1.1
+        }
+      ]
+    },
+    {
+      "label": "Conflict result",
+      "title": "A commits. B skips.",
+      "takeaway": "The skipped INSERT returns zero rows.",
+      "claims": [
+        "c3",
+        "c4"
+      ],
+      "beats": [
+        {
+          "visual": {
+            "type": "flow",
+            "signal": "Commit happens before the conflict result",
+            "nodes": {
+              "top": {
+                "label": "POSTGRES",
+                "value": "Uncommitted",
+                "detail": "Booking 41 at slot 7",
+                "tone": "warn"
+              },
+              "left": {
+                "label": "SESSION A",
+                "value": "Booking 41",
+                "detail": "Studio slot 7",
+                "tone": "info"
+              },
+              "right": {
+                "label": "SESSION B",
+                "value": "Waiting",
+                "detail": "Same unique key",
+                "tone": "warn"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.11,
+                "end": 0.33,
+                "tone": "good",
+                "label": "A commits booking 41",
+                "pending": "A sends commit",
+                "updates": {
+                  "top": {
+                    "label": "POSTGRES",
+                    "value": "One row",
+                    "detail": "Booking 41 at slot 7",
+                    "tone": "good"
+                  },
+                  "left": {
+                    "label": "SESSION A",
+                    "value": "Confirmed",
+                    "detail": "Booking 41",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.56,
+                "end": 0.79,
+                "tone": "warn",
+                "label": "B gets zero rows",
+                "pending": "Postgres checks the key",
+                "updates": {
+                  "right": {
+                    "label": "SESSION B",
+                    "value": "Zero rows",
+                    "detail": "Slot already taken",
+                    "tone": "error"
+                  }
+                }
+              }
+            ]
+          },
+          "cues": [
+            "This time A commits. The slot is taken.",
+            "Use on conflict do nothing on the slot key.",
+            "Returning gives B no row for its skipped insert.",
+            "Tell B the slot was taken."
+          ],
+          "hold": 0
+        }
+      ]
+    },
+    {
+      "label": "Predict the result",
+      "title": "What protects the slot?",
+      "takeaway": "The database enforces one booking per fixed slot.",
+      "claims": [
+        "c2",
+        "c3",
+        "c5"
+      ],
+      "beats": [
+        {
+          "visual": {
+            "type": "quiz",
+            "prompt": "What prevents two bookings for slot 7?",
+            "choices": [
+              "Both reads use transactions",
+              "A unique constraint on the slot",
+              "Different booking IDs"
+            ]
+          },
+          "cues": [
+            "What actually stops the duplicate booking?"
+          ],
+          "hold": 3.2
+        },
+        {
+          "visual": {
+            "type": "quiz",
+            "prompt": "What prevents two bookings for slot 7?",
+            "choices": [
+              "Both reads use transactions",
+              "A unique constraint on the slot",
+              "Different booking IDs"
+            ],
+            "answer": 1,
+            "explanation": "The unique constraint checks the slot on insert."
+          },
+          "cues": [
+            "The unique slot constraint checks the write.",
+            "That works for fixed slots.",
+            "Overlapping time ranges need a rule of their own."
+          ],
+          "hold": 0
+        }
+      ]
+    }
+  ]
+}

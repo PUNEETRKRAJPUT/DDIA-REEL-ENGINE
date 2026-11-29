@@ -9,10 +9,13 @@ Use the same Python environment as the renderer. The fixture transport returns t
 ```sh
 fixture=fixtures/authoring
 work=drafts/authoring-proof
-python author.py plan
-python author.py --workspace "$work" generate --fixture "$fixture" --evidence "$fixture/evidence.json" --context "$fixture/context.txt"
-python author.py --workspace "$work" verify --fixture "$fixture" --evidence "$fixture/evidence.json"
-python author.py --workspace "$work" render --evidence "$fixture/evidence.json" --review "$fixture/review.json" --allow-fixture-review --output "$work/videos"
+baseline="$work/before-episode-005"
+mkdir -p "$baseline"
+cp episodes/replication-lag.json episodes/payment-idempotency.json episodes/lost-update.json episodes/message-redelivery.json "$baseline/"
+python author.py --episodes-dir "$baseline" plan
+python author.py --episodes-dir "$baseline" --workspace "$work" generate --fixture "$fixture" --evidence "$fixture/evidence.json" --context "$fixture/context.txt"
+python author.py --episodes-dir "$baseline" --workspace "$work" verify --fixture "$fixture" --evidence "$fixture/evidence.json"
+python author.py --episodes-dir "$baseline" --workspace "$work" render --evidence "$fixture/evidence.json" --review "$fixture/review.json" --allow-fixture-review --output "$work/videos"
 ```
 
 Repeat generation or verification with the same inputs to exercise the persistent cache. The simulated costs live in the fixture ledger. The output records $0 in live cost. This fixture run demonstrates the pipeline and its controls. Evaluation of live model output requires a separately activated pilot.

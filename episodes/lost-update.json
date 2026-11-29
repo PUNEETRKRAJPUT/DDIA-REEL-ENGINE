@@ -78,8 +78,37 @@
       "beats": [
         {
           "cues": [
-            "Your product has ten units in stock.",
-            "Two customers place an order at the same time."
+            "Two orders succeed. Stock drops by one.",
+            "You started with ten. The database says nine."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Expected stock",
+                "value": "8",
+                "detail": "Two successful decrements",
+                "tone": "good"
+              },
+              {
+                "label": "Actual stock",
+                "value": "9",
+                "detail": "Only one decrement visible",
+                "tone": "error"
+              }
+            ]
+          },
+          "focus": true,
+          "emphasis": [
+            "Stock drops by one",
+            "nine"
+          ],
+          "hold": 0.35
+        },
+        {
+          "cues": [
+            "Each order should remove one unit.",
+            "So why is the stock nine instead of eight?"
           ],
           "visual": {
             "type": "cards",
@@ -98,29 +127,6 @@
               }
             ]
           }
-        },
-        {
-          "cues": [
-            "Both requests succeed, but your database says nine.",
-            "One stock decrement has disappeared."
-          ],
-          "visual": {
-            "type": "cards",
-            "cards": [
-              {
-                "label": "Expected stock",
-                "value": "8",
-                "detail": "Two successful decrements",
-                "tone": "good"
-              },
-              {
-                "label": "Actual stock",
-                "value": "9",
-                "detail": "Only one decrement visible",
-                "tone": "error"
-              }
-            ]
-          }
         }
       ]
     },
@@ -134,8 +140,9 @@
       "beats": [
         {
           "cues": [
-            "Worker A reads ten. Worker B reads ten as well.",
-            "Each calculates nine in application memory."
+            "The first worker reads ten.",
+            "The second worker also reads ten.",
+            "Both calculate nine in application memory."
           ],
           "visual": {
             "type": "flow",
@@ -164,8 +171,8 @@
               {
                 "from": "top",
                 "to": "left",
-                "start": 0.08,
-                "end": 0.38,
+                "start": 0.09,
+                "end": 0.88,
                 "tone": "info",
                 "label": "Read result: 10",
                 "updates": {
@@ -176,12 +183,13 @@
                     "tone": "info"
                   }
                 },
-                "pending": "Returning stock value"
+                "pending": "Returning stock value",
+                "cue": 0
               },
               {
                 "from": "top",
                 "to": "right",
-                "start": 0.48,
+                "start": 0.09,
                 "end": 0.88,
                 "tone": "info",
                 "label": "Read result: 10",
@@ -193,9 +201,11 @@
                     "tone": "info"
                   }
                 },
-                "pending": "Returning stock value"
+                "pending": "Returning stock value",
+                "cue": 1
               }
-            ]
+            ],
+            "progressive": true
           }
         }
       ]
@@ -210,8 +220,8 @@
       "beats": [
         {
           "cues": [
-            "Worker A writes nine and commits.",
-            "Worker B also writes nine using its old calculation."
+            "The first worker writes nine and commits.",
+            "The second writes nine from its old calculation."
           ],
           "visual": {
             "type": "flow",
@@ -240,8 +250,8 @@
               {
                 "from": "left",
                 "to": "top",
-                "start": 0.09,
-                "end": 0.4,
+                "start": 0.12,
+                "end": 0.86,
                 "tone": "good",
                 "label": "A commits 9",
                 "updates": {
@@ -252,13 +262,15 @@
                     "tone": "warn"
                   }
                 },
-                "pending": "Worker A sends 9"
+                "pending": "Worker A sends 9",
+                "cue": 0,
+                "status": "committed"
               },
               {
                 "from": "right",
                 "to": "top",
-                "start": 0.52,
-                "end": 0.9,
+                "start": 0.12,
+                "end": 0.86,
                 "tone": "error",
                 "label": "B commits 9",
                 "updates": {
@@ -269,10 +281,15 @@
                     "tone": "error"
                   }
                 },
-                "pending": "Worker B sends 9"
+                "pending": "Worker B sends 9",
+                "cue": 1,
+                "status": "committed"
               }
             ]
-          }
+          },
+          "emphasis": [
+            "writes nine"
+          ]
         },
         {
           "cues": [
@@ -295,7 +312,10 @@
                 "tone": "error"
               }
             ]
-          }
+          },
+          "emphasis": [
+            "lost update"
+          ]
         }
       ]
     },
@@ -309,31 +329,39 @@
       "beats": [
         {
           "cues": [
-            "Instead of sending nine, send an atomic decrement.",
-            "Set stock equal to stock minus one, in SQL."
+            "This example runs on PostgreSQL at Read Committed.",
+            "Update the inventory row directly.",
+            "Subtract one from the current stock inside SQL."
           ],
+          "emphasis": [
+            "current stock"
+          ],
+          "hold": 0.45,
           "visual": {
-            "type": "cards",
-            "cards": [
-              {
-                "label": "Unsafe",
-                "value": "SET stock = 9",
-                "detail": "Value computed by application",
-                "tone": "error"
-              },
-              {
-                "label": "Safer here",
-                "value": "SET stock = stock - 1",
-                "detail": "Relative update in SQL",
-                "tone": "good"
-              }
+            "type": "code",
+            "language": "PostgreSQL",
+            "lines": [
+              "UPDATE inventory",
+              "SET stock = stock - 1",
+              "WHERE product_id = $1;"
+            ],
+            "highlights": [
+              [],
+              [
+                0,
+                2
+              ],
+              [
+                1
+              ]
             ]
           }
         },
         {
           "cues": [
-            "The first update leaves nine. The second waits if needed.",
-            "It then decrements the current row to eight."
+            "The first update writes nine and holds the row lock.",
+            "The second worker can wait for that lock.",
+            "After the first commits, the second subtracts one from nine."
           ],
           "visual": {
             "type": "flow",
@@ -362,39 +390,73 @@
               {
                 "from": "left",
                 "to": "top",
-                "start": 0.1,
-                "end": 0.4,
+                "start": 0.08,
+                "end": 0.82,
                 "tone": "good",
-                "label": "Apply decrement A",
+                "label": "A updates the row to 9",
                 "updates": {
                   "top": {
                     "label": "Database",
                     "value": "9",
-                    "detail": "One product row",
+                    "detail": "A holds the row lock",
                     "tone": "good"
                   }
                 },
-                "pending": "Worker A sends a decrement"
+                "pending": "Worker A sends a decrement",
+                "cue": 0,
+                "status": "updated"
               },
               {
                 "from": "right",
                 "to": "top",
-                "start": 0.53,
-                "end": 0.9,
+                "start": 0.12,
+                "end": 0.82,
+                "cue": 1,
+                "tone": "warn",
+                "label": "B waits on the row lock",
+                "pending": "B attempts to update the row",
+                "updates": {
+                  "right": {
+                    "label": "Worker B",
+                    "value": "Waiting",
+                    "detail": "A holds the lock",
+                    "tone": "warn"
+                  }
+                },
+                "status": "waiting"
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.12,
+                "end": 0.85,
                 "tone": "good",
-                "label": "Apply decrement B",
+                "label": "B updates the row to 8",
                 "updates": {
                   "top": {
                     "label": "Database",
                     "value": "8",
                     "detail": "One product row",
                     "tone": "good"
+                  },
+                  "right": {
+                    "label": "Worker B",
+                    "value": "Updated",
+                    "detail": "Subtracted from 9",
+                    "tone": "good"
                   }
                 },
-                "pending": "Worker B sends a decrement"
+                "pending": "A commits; B can update",
+                "cue": 2,
+                "status": "updated"
               }
             ]
-          }
+          },
+          "emphasis": [
+            "row lock",
+            "nine"
+          ],
+          "hold": 0.35
         }
       ]
     },
@@ -410,23 +472,31 @@
         {
           "cues": [
             "Filter by product ID and require stock above zero.",
-            "Check if the update affected a row before confirming the order."
+            "No returned row? Do not confirm the reservation."
           ],
+          "emphasis": [
+            "stock above zero",
+            "No returned row"
+          ],
+          "hold": 0.55,
           "visual": {
-            "type": "cards",
-            "cards": [
-              {
-                "label": "SQL condition",
-                "value": "AND stock > 0",
-                "detail": "Keep the product ID filter",
-                "tone": "info"
-              },
-              {
-                "label": "Zero rows updated",
-                "value": "No reservation",
-                "detail": "Do not confirm the order",
-                "tone": "warn"
-              }
+            "type": "code",
+            "language": "PostgreSQL",
+            "lines": [
+              "UPDATE inventory",
+              "SET stock = stock - 1",
+              "WHERE product_id = $1",
+              "  AND stock > 0",
+              "RETURNING stock;"
+            ],
+            "highlights": [
+              [
+                2,
+                3
+              ],
+              [
+                4
+              ]
             ]
           }
         },
@@ -476,7 +546,7 @@
               "Decrement stock inside SQL"
             ]
           },
-          "hold": 2
+          "hold": 2.8
         },
         {
           "cues": [
@@ -492,7 +562,11 @@
             ],
             "answer": 1,
             "explanation": "Each decrement applies to the current row."
-          }
+          },
+          "emphasis": [
+            "inside SQL",
+            "eight"
+          ]
         }
       ]
     }

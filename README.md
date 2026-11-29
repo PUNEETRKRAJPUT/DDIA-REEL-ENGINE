@@ -41,7 +41,7 @@ Use your existing environment's Python in place of `.venv/bin/python` if applica
 .venv/bin/python curriculum_progress.py
 ```
 
-`--validate` checks schema, references and layout without loading audio models. Rendering defaults to the local `am_michael` voice. Use `--model`, `--voices`, `--whisper-model`, `--voice-id`, `--speed` or `--pronunciations` to override the local defaults. Pronunciation overrides are literal substitutions used only for speech. `--output` changes the parent directory for packages.
+`--validate` checks schema, references and layout without loading audio models. Production uses Kokoro Heart at 0.98× from `production-voice.json`. Use `--model`, `--voices`, `--whisper-model`, `--voice-id`, `--speed` or `--pronunciations` for explicit local overrides. Pronunciation overrides change the spoken text only. `--output` changes the package directory. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) for the shared cover, typography and motion rules.
 
 Each render writes a package to `drafts/<episode-id>/`. It contains a 1080 × 1920 H.264/AAC MP4 at 30 FPS, a matching SRT, thumbnail, Instagram caption, sources and claims, learning objectives, quality report, and API cost report. The quality gate targets 60–180 seconds. Publishing is manual after listening and phone review.
 

@@ -21,7 +21,7 @@ from authoring_api import AuthoringError, BudgetedClient, OpenAITransport, Prici
 from budget import Budget, BudgetError, REEL_CAP, REQUEST_CAP
 from credentials import load_api_key, store_project_key
 from curriculum_progress import ROADMAP, read_roadmap
-from episode import spec_digest
+from episode import EPISODES, spec_digest
 from reel import write_json
 
 ROOT = Path(__file__).resolve().parent
@@ -101,7 +101,7 @@ def run(args):
         print(f"{pricing.model} · reserve up to ${pricing.maximum / 1_000_000:.6f} per request")
         return
 
-    lesson = next_lesson(read_roadmap(args.roadmap))
+    lesson = next_lesson(read_roadmap(args.roadmap), args.episodes_dir)
     slug = lesson["id"]
     if args.command == "plan":
         print(f"{lesson['number']:03d} · {slug}\n{lesson['objective']}")
@@ -170,6 +170,8 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--roadmap", type=Path, default=ROADMAP)
+    parser.add_argument("--episodes-dir", type=Path, default=EPISODES,
+                        help="inspect a particular production-spec collection")
     parser.add_argument("--workspace", type=Path, default=Path("drafts/authoring"))
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("plan")

@@ -8,10 +8,20 @@ from unittest.mock import patch
 
 import curriculum_progress as progress
 from episode import EPISODES, load_episode, spec_digest
-from reel import package_hashes, run_batch, write_json
+from reel import load_production_voice, local_speaker, package_hashes, run_batch, write_json
 
 
 class ProductionTests(unittest.TestCase):
+    def test_shared_production_path_uses_the_approved_heart_profile(self):
+        args = Namespace(model=Path("model"), voices=Path("voices"), whisper_model=Path(__file__),
+                         voice_id=None, speed=None, pronunciations=None)
+        profile = load_production_voice()
+        with patch("reel.shutil.which", return_value="/bin/tool"), patch("reel.KokoroVoice") as speaker:
+            local_speaker(args, profile)
+        self.assertEqual(speaker.call_args.kwargs["voice_id"], "af_heart")
+        self.assertEqual(speaker.call_args.kwargs["speed"], .98)
+        self.assertEqual(profile["beat_gap_seconds"], .16)
+
     def test_batch_rejects_duplicate_ids_and_keeps_independent_specs(self):
         first = EPISODES / "replication-lag.json"
         second = EPISODES / "payment-idempotency.json"

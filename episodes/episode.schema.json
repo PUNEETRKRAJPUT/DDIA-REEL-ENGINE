@@ -62,7 +62,9 @@
       "properties": {
         "cues": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 72, "pattern": "^[^\r\n]+$"}},
         "hold": {"type": "number", "minimum": 0, "maximum": 4},
-        "visual": {"oneOf": [{"$ref": "#/$defs/flow"}, {"$ref": "#/$defs/cards"}, {"$ref": "#/$defs/quiz"}]}
+        "focus": {"type": "boolean"},
+        "emphasis": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+        "visual": {"oneOf": [{"$ref": "#/$defs/flow"}, {"$ref": "#/$defs/cards"}, {"$ref": "#/$defs/quiz"}, {"$ref": "#/$defs/code"}]}
       }
     },
     "flow": {
@@ -74,7 +76,8 @@
           "propertyNames": {"$ref": "#/$defs/slot"}, "additionalProperties": {"$ref": "#/$defs/card"}
         },
         "signal": {"$ref": "#/$defs/short"},
-        "events": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/event"}}
+        "events": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/event"}},
+        "progressive": {"type": "boolean"}
       }
     },
     "event": {
@@ -85,6 +88,8 @@
         "end": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
         "tone": {"$ref": "#/$defs/tone"}, "label": {"$ref": "#/$defs/short"},
         "pending": {"$ref": "#/$defs/short"},
+        "status": {"enum": ["updated", "waiting", "committed", "skipped"]},
+        "cue": {"type": "integer", "minimum": 0, "maximum": 3},
         "drop": {"type": "boolean"},
         "updates": {
           "type": "object", "minProperties": 1, "maxProperties": 3,
@@ -95,6 +100,19 @@
     "cards": {
       "type": "object", "additionalProperties": false, "required": ["type", "cards"],
       "properties": {"type": {"const": "cards"}, "cards": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"$ref": "#/$defs/card"}}}
+    },
+    "code": {
+      "type": "object", "additionalProperties": false, "required": ["type", "language", "lines", "highlights"],
+      "properties": {
+        "type": {"const": "code"},
+        "language": {"$ref": "#/$defs/label"},
+        "lines": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/short"}},
+        "highlights": {
+          "type": "array", "minItems": 1, "maxItems": 4,
+          "items": {"type": "array", "maxItems": 5, "uniqueItems": true,
+                    "items": {"type": "integer", "minimum": 0, "maximum": 4}}
+        }
+      }
     },
     "quiz": {
       "type": "object", "additionalProperties": false, "required": ["type", "prompt", "choices"],

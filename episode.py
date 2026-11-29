@@ -79,9 +79,16 @@ def validate_references(data):
             where = f"Scene {index}, beat {beat_index}"
             if any(not cue.strip() or cue != cue.strip() for cue in beat["cues"]):
                 raise EpisodeError(f"{where}: cues must be nonblank and trimmed")
+            if any(not any(term.casefold() in cue.casefold() for cue in beat["cues"])
+                   for term in beat.get("emphasis", [])):
+                raise EpisodeError(f"{where}: caption emphasis must appear in a cue")
             visual = beat["visual"]
             if visual["type"] == "flow":
-                validate_flow(visual, where)
+                validate_flow(visual, where, len(beat["cues"]))
+            if visual["type"] == "code" and (
+                    len(visual["highlights"]) != len(beat["cues"])
+                    or any(line >= len(visual["lines"]) for group in visual["highlights"] for line in group)):
+                raise EpisodeError(f"{where}: code highlights must map cues to available lines")
             if visual["type"] == "quiz":
                 question = (visual["prompt"], visual["choices"])
                 if "answer" in visual:
@@ -101,15 +108,21 @@ def validate_references(data):
         raise EpisodeError("An episode needs a prediction question and reveal")
 
 
-def validate_flow(visual, where):
+def validate_flow(visual, where, cue_count):
     slots = set(visual["nodes"])
     if slots not in ({"top", "bottom"}, {"left", "right"}, {"top", "left", "right"}):
         raise EpisodeError(f"{where}: unsupported node arrangement")
-    last_end = 0
-    for event in visual.get("events", []):
+    events = visual.get("events", [])
+    if any("cue" in event for event in events) and not all("cue" in event for event in events):
+        raise EpisodeError(f"{where}: use cue anchors on every event or none")
+    last_end = (0, 0)
+    for event in events:
         if (event["from"] not in slots or event["to"] not in slots
                 or event["from"] == event["to"] or not set(event.get("updates", {})) <= slots):
             raise EpisodeError(f"{where}: invalid event nodes")
-        if not last_end <= event["start"] < event["end"]:
+        cue = event.get("cue", 0)
+        if cue >= cue_count:
+            raise EpisodeError(f"{where}: event cue does not exist")
+        if not last_end <= (cue, event["start"]) < (cue, event["end"]):
             raise EpisodeError(f"{where}: events must be chronological, without overlap")
-        last_end = event["end"]
+        last_end = (cue, event["end"])

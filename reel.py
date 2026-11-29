@@ -18,12 +18,25 @@ import wave
 from alignment import align, transcribe
 from canvas import FPS, H, SR, W
 from episode import EPISODES, load_episode, spec_digest
-from motion import ScenePainter, preflight, thumbnail
+from motion import STAGE_BOX, ScenePainter, preflight, thumbnail
 from qa import audit
-from voice import KokoroVoice, load_pronunciations
+from voice import KokoroVoice, checked_pronunciations, load_pronunciations
 
 CACHE = Path.home() / ".cache/reelengine"
+PRODUCTION_VOICE = Path(__file__).with_name("production-voice.json")
 SAMPLES_PER_FRAME = SR // FPS
+
+
+def load_production_voice():
+    profile = json.loads(PRODUCTION_VOICE.read_text(encoding="utf-8"))
+    if (not isinstance(profile, dict) or not isinstance(profile.get("voice_id"), str)
+            or not profile["voice_id"] or type(profile.get("speed")) not in (int, float)
+            or not 0.8 <= profile["speed"] <= 1.3
+            or type(profile.get("beat_gap_seconds")) not in (int, float)
+            or not 0 <= profile["beat_gap_seconds"] <= 1):
+        raise ValueError("Invalid production narration profile")
+    checked_pronunciations(profile.get("pronunciations"))
+    return profile
 
 
 def write_json(path, data):
@@ -49,7 +62,7 @@ def stamp(frame):
     return f"{hours:02}:{minutes:02}:{seconds:02},{millis:03}"
 
 
-def make_audio(episode, speaker, directory):
+def make_audio(episode, speaker, directory, beat_gap_seconds):
     timeline = []
     frame = 0
     audio = directory / "narration.wav"
@@ -69,7 +82,7 @@ def make_audio(episode, speaker, directory):
                     if not .3 <= duration <= 30:
                         raise ValueError(f"Unexpected narration duration in {scene['label']}: {duration:.2f}s")
                     combined.writeframes(clip.readframes(samples))
-                count = math.ceil((duration + .16 + beat.get("hold", 0)) * FPS)
+                count = math.ceil((duration + beat_gap_seconds + beat.get("hold", 0)) * FPS)
                 combined.writeframes(b"\0" * (count * SAMPLES_PER_FRAME - samples) * 2)
                 timeline.append({"scene": scene, "index": index, "start": frame, "end": frame + count,
                                  "speech_frames": math.ceil(samples / SAMPLES_PER_FRAME), "cues": beat["cues"]})
@@ -100,18 +113,33 @@ def encode(episode, timeline, spans, audio, video):
                "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(video)]
     proc = subprocess.Popen(command, stdin=subprocess.PIPE)
     try:
+        first_cue = 0
+        previous_stage = None
+        previous_type = None
         for beat in timeline:
             scene = beat["scene"]
             if beat["index"] == 0:
                 print(f"Rendering · {scene['label']}", flush=True)
-            painter = ScenePainter(episode, scene, beat["index"])
+            end_cue = first_cue + len(beat["cues"])
+            speech_end = max(1, beat["speech_frames"] - 1)
+            windows = [(max(0, start - beat["start"]) / speech_end,
+                        min(1, (end - beat["start"]) / speech_end))
+                       for start, end, _ in spans[first_cue:end_cue]]
+            painter = ScenePainter(episode, scene, beat["index"], windows)
+            timing_frames = (beat["end"] - beat["start"] if painter.visual["type"] == "quiz"
+                             else beat["speech_frames"])
+            transition = (previous_stage if beat["index"] == 0 and painter.visual["type"] == previous_type
+                          and previous_type in ("flow", "cards") else None)
             for frame in range(beat["start"], beat["end"]):
                 elapsed = frame - beat["start"]
-                timing_frames = (beat["end"] - beat["start"] if painter.visual["type"] == "quiz"
-                                 else beat["speech_frames"])
                 phase = min(1, elapsed / max(1, timing_frames - 1))
-                cue = spans[bisect_right(cue_ends, frame)][2]
-                proc.stdin.write(painter.frame(phase, elapsed / FPS, frame / (total - 1), cue).tobytes())
+                cue_index = bisect_right(cue_ends, frame)
+                image = painter.frame(phase, elapsed / FPS, frame / (total - 1), spans[cue_index][2],
+                                      cue_index - first_cue, transition)
+                proc.stdin.write(image.tobytes())
+            previous_type = painter.visual["type"]
+            previous_stage = image.crop(STAGE_BOX)
+            first_cue = end_cue
         proc.stdin.close()
         if proc.wait():
             raise RuntimeError("FFmpeg encoding failed")
@@ -123,7 +151,7 @@ def encode(episode, timeline, spans, audio, video):
             proc.wait()
 
 
-def write_package(package, video, episode, spans, stats, speaker):
+def write_package(package, video, episode, spans, stats, speaker, beat_gap_seconds):
     subtitles = [f"{i}\n{stamp(start)} --> {stamp(end)}\n{cue}"
                  for i, (start, end, cue) in enumerate(spans, 1)]
     video.with_suffix(".srt").write_text("\n\n".join(subtitles) + "\n", encoding="utf-8")
@@ -139,7 +167,8 @@ def write_package(package, video, episode, spans, stats, speaker):
     write_json(package / "api-cost.json", {"api_calls": 0, "api_cost_usd": 0})
     quality = audit(video)
     quality["subtitle_alignment"] = stats
-    quality["narration"] = {"provider": "kokoro-onnx", "voice": speaker.voice_id, "speed": speaker.speed}
+    quality["narration"] = {"provider": "kokoro-onnx", "voice": speaker.voice_id,
+                            "speed": speaker.speed, "beat_gap_seconds": beat_gap_seconds}
     quality["provenance"] = {
         "spec_sha256": spec_digest(episode),
         "artifacts_sha256": package_hashes(package, episode["id"]),
@@ -150,26 +179,26 @@ def write_package(package, video, episode, spans, stats, speaker):
         raise RuntimeError(f"Media gate failed: {', '.join(failed)}")
 
 
-def local_speaker(args):
+def local_speaker(args, profile):
     for exe in ("ffmpeg", "ffprobe", "whisper-cli"):
         if not shutil.which(exe):
             raise RuntimeError(f"Install {exe} before rendering")
     if not args.whisper_model.is_file():
         raise RuntimeError(f"Local Whisper model missing: {args.whisper_model}")
-    return KokoroVoice(args.model, args.voices, voice_id=args.voice_id, speed=args.speed,
-                       pronunciations=load_pronunciations(args.pronunciations))
+    speed = profile["speed"] if args.speed is None else args.speed
+    pronunciations = {**profile["pronunciations"], **load_pronunciations(args.pronunciations)}
+    return KokoroVoice(args.model, args.voices, voice_id=args.voice_id or profile["voice_id"],
+                       speed=speed, pronunciations=pronunciations)
 
 
-def render(episode, args, speaker=None):
-    if speaker is None:
-        speaker = local_speaker(args)
+def render(episode, args, speaker, beat_gap_seconds):
     destination = args.output / episode["id"]
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".reel-", dir=args.output) as temp:
         directory = Path(temp)
         package = directory / "package"
         package.mkdir()
-        audio, timeline = make_audio(episode, speaker, directory)
+        audio, timeline = make_audio(episode, speaker, directory, beat_gap_seconds)
         soundtrack, recognition_audio = prepare_soundtrack(audio, directory)
         print("Aligning captions locally", flush=True)
         spans, stats = align(timeline, transcribe(recognition_audio, directory, args.whisper_model), FPS)
@@ -178,7 +207,7 @@ def render(episode, args, speaker=None):
                 raise ValueError(f"Caption exceeds 24 characters per second at {stamp(start)}: {cue}")
         video = package / f"{episode['id']}.mp4"
         encode(episode, timeline, spans, soundtrack, video)
-        write_package(package, video, episode, spans, stats, speaker)
+        write_package(package, video, episode, spans, stats, speaker, beat_gap_seconds)
         if not destination.exists():
             os.replace(package, destination)
         else:
@@ -199,6 +228,7 @@ def run_batch(paths, args):
 
     occurrences = Counter(episode["id"] for _, episode in loaded)
     speaker = None
+    profile = None
     for path, episode in sorted(loaded, key=lambda item: (item[1]["number"], item[1]["id"])):
         try:
             if occurrences[episode["id"]] > 1:
@@ -208,9 +238,10 @@ def run_batch(paths, args):
                 print(f"Valid episode and layout: {episode['id']}")
             else:
                 if speaker is None:
-                    speaker = local_speaker(args)
+                    profile = load_production_voice()
+                    speaker = local_speaker(args, profile)
                 print(f"Producing {episode['number']:03d} · {episode['topic']}", flush=True)
-                render(episode, args, speaker)
+                render(episode, args, speaker, profile["beat_gap_seconds"])
         except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
             print(f"{path}: {exc}", file=sys.stderr)
             failed += 1
@@ -229,8 +260,8 @@ def main():
     parser.add_argument("--model", type=Path, default=CACHE / "kokoro-v1.0.onnx")
     parser.add_argument("--voices", type=Path, default=CACHE / "voices-v1.0.bin")
     parser.add_argument("--whisper-model", type=Path, default=CACHE / "ggml-base.en.bin")
-    parser.add_argument("--voice-id", default="am_michael")
-    parser.add_argument("--speed", type=float, default=1.07)
+    parser.add_argument("--voice-id", help="override the local production narrator")
+    parser.add_argument("--speed", type=float, help="override the local production speaking rate")
     parser.add_argument("--pronunciations", type=Path)
     args = parser.parse_args()
     if args.all and args.spec:

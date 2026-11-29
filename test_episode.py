@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 from alignment import align
-from episode import EpisodeError, load_episode
-from motion import SLOTS, flow_state, preflight, route
+from episode import EpisodeError, load_episode, validate_episode
+from motion import SLOTS, cue_synced_visual, flow_state, preflight, route
 
 ROOT = Path(__file__).parent
 PAYMENT = ROOT / "episodes" / "payment-idempotency.json"
@@ -54,6 +54,23 @@ class EpisodeTests(unittest.TestCase):
         timed_out, _, _ = flow_state(visual, .95)
         self.assertEqual(timed_out["top"]["value"], "Timed out")
         self.assertEqual(timed_out["bottom"]["value"], "1 charge")
+
+    def test_anchored_update_waits_for_its_narration_and_then_changes_stock(self):
+        episode = load_episode(ROOT / "episodes" / "lost-update.json")
+        code, corrected = episode["scenes"][3]["beats"]
+        timed = cue_synced_visual(corrected["visual"], [(0, .31), (.31, .70), (.70, 1)])
+        self.assertEqual(flow_state(timed, .38)[0]["top"]["value"], "9")
+        waiting, _, _ = flow_state(timed, .69)
+        self.assertEqual(waiting["right"]["value"], "Waiting")
+        self.assertEqual(waiting["top"]["value"], "9")
+        self.assertEqual(flow_state(timed, 1)[0]["top"]["value"], "8")
+        corrected["visual"]["events"][-1]["cue"] = 3
+        with self.assertRaisesRegex(EpisodeError, "cue does not exist"):
+            validate_episode(episode)
+        corrected["visual"]["events"][-1]["cue"] = 2
+        code["visual"]["highlights"][0] = [4]
+        with self.assertRaisesRegex(EpisodeError, "code highlights"):
+            validate_episode(episode)
 
     def test_bidirectional_routes_have_separate_ports_outside_cards(self):
         for origin, destination in (("top", "left"), ("top", "right"),

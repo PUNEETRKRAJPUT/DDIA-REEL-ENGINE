@@ -1,0 +1,36 @@
+{
+  "palette": {
+    "background": "#0B1120",
+    "panel": "#111827",
+    "card": "#17243A",
+    "line": "#2E415E",
+    "track_arrow": "#617391",
+    "grid": "#263753",
+    "text": "#F8FAFC",
+    "secondary": "#A8B7CE",
+    "information": "#38BDF8",
+    "success": "#34D399",
+    "failure": "#FB7185",
+    "pending": "#FBBF24",
+    "accent": "#A78BFA",
+    "caption": "#0A1323"
+  },
+  "typography": {
+    "heading": ["Inter.ttf", "ExtraBold"],
+    "body": ["Inter.ttf", "Medium"],
+    "caption": ["Inter.ttf", "SemiBold"],
+    "code": ["JetBrainsMono.ttf", "Medium"]
+  },
+  "composition": {
+    "stage": [48, 370, 560, 476],
+    "caption": [49, 956, 560, 112],
+    "safe_content_right": 608,
+    "safe_content_bottom": 1095
+  },
+  "motion": {
+    "entry_seconds": 0.28,
+    "scene_transition_seconds": 0.15,
+    "hook_focus_seconds": 0.42,
+    "state_pulse_phase": 0.09
+  }
+}

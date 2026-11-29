@@ -15,7 +15,10 @@ class VoiceError(RuntimeError):
 def load_pronunciations(path):
     if path is None:
         return {}
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return checked_pronunciations(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def checked_pronunciations(data):
     if not isinstance(data, dict) or any(
         not isinstance(k, str) or not k or not isinstance(v, str) or not v
         for k, v in data.items()

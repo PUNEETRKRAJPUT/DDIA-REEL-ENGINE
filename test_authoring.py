@@ -5,6 +5,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import sqlite3
+import shutil
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from unittest import TestCase
@@ -260,7 +261,13 @@ class CredentialTests(TestCase):
 
 class WorkflowTests(TestCase):
     def setUp(self):
-        self.lesson = next_lesson(read_roadmap(ROADMAP))
+        snapshot = TemporaryDirectory()
+        self.addCleanup(snapshot.cleanup)
+        self.episodes = Path(snapshot.name)
+        for slug in ("replication-lag", "payment-idempotency", "lost-update", "message-redelivery"):
+            filename = f"{slug}.json"
+            shutil.copyfile(FIXTURE.parents[1] / "episodes" / filename, self.episodes / filename)
+        self.lesson = next_lesson(read_roadmap(ROADMAP), self.episodes)
         self.evidence = load_evidence(FIXTURE / "evidence.json")
         self.episode = read_json(FIXTURE / "generate.json")
         self.critique = read_json(FIXTURE / "verify.json")
@@ -332,7 +339,7 @@ class WorkflowTests(TestCase):
 
     def test_render_cli_does_not_call_renderer_without_independent_record(self):
         with TemporaryDirectory() as tmp, patch("author.subprocess.run") as render:
-            common = ["author.py", "--workspace", tmp]
+            common = ["author.py", "--workspace", tmp, "--episodes-dir", str(self.episodes)]
             for stage in ("generate", "verify"):
                 with patch("sys.argv", common + [stage, "--fixture", str(FIXTURE),
                                                    "--evidence", str(FIXTURE / "evidence.json")]):
