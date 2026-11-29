@@ -20,4 +20,8 @@ FFmpeg encodes H.264 and muxes the normalized AAC track. `qa.py` checks the fina
 
 The same CLI accepts one spec, a list of specs or `--all`. Batch production shares the local narration provider and processes episodes in number order. Passing media reports carry the spec digest and hashes of the exported files. `curriculum_progress.py` compares that evidence against the roadmap and ties each manual milestone to the package reviewed.
 
-`budget.py` remains the offline SQLite reservation ledger with the $5 total and $1 per-reel pilot ceilings. The new renderer has no paid API client. Model downloads are a setup step. Rendering and speech recognition run locally.
+## Authoring
+
+`author.py` selects a curriculum objective, loads pinned evidence and validates a generated episode. The advisory verifier returns claim-by-claim evidence. A separate, digest-bound reviewer record covers each claim and the complete example, motion and quiz before the authoring command can invoke the renderer. Fixture runs simulate that reviewer step separately and always produce a draft.
+
+`authoring_api.py` keeps API calls outside the renderer. It requires explicit live activation, verified model limits and current pricing. The persistent SQLite ledger atomically reserves the conservative cost bound, settles trusted usage and caches the response. Retries are bounded and limited to failures before dispatch. An unresolved reservation blocks subsequent paid requests. The renderer and speech recognition still run locally.

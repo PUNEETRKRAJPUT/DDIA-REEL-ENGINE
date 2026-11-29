@@ -39,6 +39,10 @@ def load_episode(path):
             data = json.load(source, object_pairs_hook=unique_object, parse_constant=nonfinite)
     except json.JSONDecodeError as exc:
         raise EpisodeError(str(exc)) from exc
+    return validate_episode(data)
+
+
+def validate_episode(data):
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     error = next(Draft202012Validator(schema).iter_errors(data), None)
     if error:

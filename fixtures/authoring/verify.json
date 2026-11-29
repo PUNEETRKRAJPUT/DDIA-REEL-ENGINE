@@ -1,0 +1,59 @@
+{
+  "claims": {
+    "race": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "a plain SELECT can only see rows committed before that statement began"
+        }
+      ]
+    },
+    "commits": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "isolation",
+          "quote": "inserts with distinct booking IDs can both commit despite sharing a slot key"
+        }
+      ]
+    },
+    "unique": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "uniqueness",
+          "quote": "A nondeferrable unique constraint uses a unique index to enforce equality of the constrained key"
+        }
+      ]
+    },
+    "wait": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "uniqueness",
+          "quote": "A conflicting insert can wait on an uncommitted matching row"
+        }
+      ]
+    },
+    "return": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "insert",
+          "quote": "the skipped insert yields no row in this single-row example"
+        }
+      ]
+    },
+    "scope": {
+      "verdict": "supported",
+      "evidence": [
+        {
+          "source": "uniqueness",
+          "quote": "Equality of the start key does not rule out overlapping time ranges with different start keys"
+        }
+      ]
+    }
+  },
+  "issues": []
+}

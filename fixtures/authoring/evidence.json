@@ -1,0 +1,23 @@
+{
+  "isolation": {
+    "title": "PostgreSQL 19: Transaction Isolation",
+    "url": "https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED",
+    "file": "isolation.txt",
+    "sha256": "90e3d84c4ab8c03579eab687f7b1655d226a554f4996b0348a461cb587262caa",
+    "verified_by": "ReelEngine source check against PostgreSQL 19 documentation"
+  },
+  "uniqueness": {
+    "title": "PostgreSQL 19: Index Uniqueness Checks",
+    "url": "https://www.postgresql.org/docs/19/index-unique-checks.html",
+    "file": "uniqueness.txt",
+    "sha256": "b19f2876ac7a2aead232ee0ed85bdf64fdc5a791b89ac7bc89d6d20e658965a2",
+    "verified_by": "ReelEngine source check against PostgreSQL 19 documentation"
+  },
+  "insert": {
+    "title": "PostgreSQL 19: INSERT",
+    "url": "https://www.postgresql.org/docs/19/sql-insert.html",
+    "file": "insert.txt",
+    "sha256": "09f2596baca76b471ec8a96ac1d27091d6aadc35eaa194d827f2c3208c7deb01",
+    "verified_by": "ReelEngine source check against PostgreSQL 19 documentation"
+  }
+}

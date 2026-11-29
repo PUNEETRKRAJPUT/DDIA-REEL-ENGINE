@@ -1,0 +1,1 @@
+INSERT with ON CONFLICT DO NOTHING can skip a conflicting row. RETURNING yields results for inserted rows, so the skipped insert yields no row in this single-row example. Use the expected unique key as the conflict target to distinguish this condition from unrelated constraints.

@@ -1,0 +1,495 @@
+{
+  "version": 1,
+  "id": "transaction-concurrency",
+  "number": 5,
+  "topic": "Transactions and double booking",
+  "cover": "One slot.\nTwo confirmed.",
+  "objectives": [
+    "Explain why both transactions can observe an empty booking slot.",
+    "Enforce one booking per coach and start time, then handle a skipped insert."
+  ],
+  "prerequisites": [
+    "SQL SELECT, INSERT and transaction boundaries"
+  ],
+  "assumptions": [
+    "PostgreSQL Read Committed. Two concurrent requests use distinct booking IDs.",
+    "Coach ID and start time are non-null and identify one fixed slot.",
+    "The constraint in the fix is nondeferrable. The first insert commits."
+  ],
+  "tradeoffs": [
+    "The unique index can make inserts for the same key wait.",
+    "For arbitrary meeting lengths, overlap needs a separate database rule."
+  ],
+  "sources": {
+    "isolation": {
+      "title": "PostgreSQL 19: Transaction Isolation",
+      "url": "https://www.postgresql.org/docs/19/transaction-iso.html#XACT-READ-COMMITTED"
+    },
+    "uniqueness": {
+      "title": "PostgreSQL 19: Index Uniqueness Checks",
+      "url": "https://www.postgresql.org/docs/19/index-unique-checks.html"
+    },
+    "insert": {
+      "title": "PostgreSQL 19: INSERT",
+      "url": "https://www.postgresql.org/docs/19/sql-insert.html"
+    }
+  },
+  "claims": {
+    "race": {
+      "text": "Under Read Committed, both checks can see an empty slot if neither booking has committed.",
+      "sources": [
+        "isolation"
+      ]
+    },
+    "commits": {
+      "text": "With different booking IDs and no slot constraint, both inserts can commit for the same slot.",
+      "sources": [
+        "isolation",
+        "uniqueness"
+      ]
+    },
+    "unique": {
+      "text": "A nondeferrable unique constraint on coach ID and start time prevents duplicate non-null slot keys.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "wait": {
+      "text": "A competing insert can wait for a matching uncommitted row before PostgreSQL checks the key again.",
+      "sources": [
+        "uniqueness"
+      ]
+    },
+    "return": {
+      "text": "With the expected conflict target and DO NOTHING, a skipped single-row insert returns no row.",
+      "sources": [
+        "insert"
+      ]
+    },
+    "scope": {
+      "text": "A unique start key alone cannot prevent overlapping sessions with different start times.",
+      "sources": [
+        "uniqueness"
+      ]
+    }
+  },
+  "caption": "Two transactions can both see an empty slot and still double book it. Put the one-booking rule in the database, then handle the conflict before confirming.\n\n#PostgreSQL #BackendEngineering #Transactions",
+  "scenes": [
+    {
+      "label": "The symptom",
+      "title": "One slot.\nTwo confirmed.",
+      "takeaway": "A booking needs an enforceable slot rule.",
+      "claims": [
+        "commits"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Two students book the same six PM tutoring slot.",
+            "Both confirmations go out. The coach only has one seat."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Coach Maya",
+                "value": "6 PM",
+                "detail": "One available slot",
+                "tone": "info"
+              },
+              {
+                "label": "Confirmations",
+                "value": "2 bookings",
+                "detail": "Both accepted",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The race",
+      "title": "Both checks\nsee zero",
+      "takeaway": "Each read sees bookings committed before it starts.",
+      "claims": [
+        "race"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Each request starts a transaction and checks for a booking.",
+            "Both queries run before either insert commits."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Slot bookings",
+                "value": "0 bookings",
+                "detail": "Coach Maya · 6 PM",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Request A",
+                "value": "Checking",
+                "detail": "Same coach and time",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Request B",
+                "value": "Checking",
+                "detail": "Same coach and time",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.08,
+                "end": 0.38,
+                "tone": "info",
+                "label": "A sees zero bookings",
+                "pending": "Returning availability",
+                "updates": {
+                  "left": {
+                    "label": "Request A",
+                    "value": "Free",
+                    "detail": "Read returned zero",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.48,
+                "end": 0.86,
+                "tone": "info",
+                "label": "B sees zero bookings",
+                "pending": "Returning availability",
+                "updates": {
+                  "right": {
+                    "label": "Request B",
+                    "value": "Free",
+                    "detail": "Read returned zero",
+                    "tone": "info"
+                  }
+                }
+              }
+            ],
+            "signal": "Two reads before the first commit"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The duplicate",
+      "title": "Both writes\ncan commit",
+      "takeaway": "Distinct booking IDs do not make the slot unique.",
+      "claims": [
+        "commits"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Each request inserts its own booking row.",
+            "The IDs differ, so both writes can commit for that slot."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Slot bookings",
+                "value": "0 bookings",
+                "detail": "Coach Maya · 6 PM",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Request A",
+                "value": "Insert A",
+                "detail": "Booking ID A",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Request B",
+                "value": "Insert B",
+                "detail": "Booking ID B",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.1,
+                "end": 0.42,
+                "tone": "info",
+                "label": "Booking A commits",
+                "pending": "Inserting booking A",
+                "updates": {
+                  "top": {
+                    "label": "Slot bookings",
+                    "value": "1 booking",
+                    "detail": "Coach Maya · 6 PM",
+                    "tone": "neutral"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.54,
+                "end": 0.9,
+                "tone": "error",
+                "label": "Booking B also commits",
+                "pending": "Inserting booking B",
+                "updates": {
+                  "top": {
+                    "label": "Slot bookings",
+                    "value": "2 bookings",
+                    "detail": "Coach Maya · 6 PM",
+                    "tone": "error"
+                  }
+                }
+              }
+            ],
+            "signal": "Only booking IDs are unique"
+          }
+        }
+      ]
+    },
+    {
+      "label": "The fix",
+      "title": "Put the rule\nin the database",
+      "takeaway": "Make the pair of slot columns unique.",
+      "claims": [
+        "unique"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Add a unique constraint on coach ID and start time.",
+            "Now different booking IDs cannot claim the same slot."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Slot key",
+                "value": "Coach + start time",
+                "detail": "Both columns are non-null",
+                "tone": "info"
+              },
+              {
+                "label": "Database rule",
+                "value": "At most one row",
+                "detail": "Unique coach and start key",
+                "tone": "good"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The conflict",
+      "title": "One insert wins.\nCheck the result.",
+      "takeaway": "Confirm the booking only when its insert returns a row.",
+      "claims": [
+        "wait",
+        "return"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "If the first insert is still open, the second can wait.",
+            "After A commits, a conflicting insert can do nothing."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Slot bookings",
+                "value": "0 bookings",
+                "detail": "Coach Maya · 6 PM",
+                "tone": "neutral"
+              },
+              "left": {
+                "label": "Request A",
+                "value": "Insert A",
+                "detail": "Same slot",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Request B",
+                "value": "Insert B",
+                "detail": "Same slot",
+                "tone": "info"
+              }
+            },
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.06,
+                "end": 0.28,
+                "tone": "info",
+                "label": "A inserts before commit",
+                "pending": "Inserting booking A",
+                "updates": {
+                  "top": {
+                    "label": "Slot bookings",
+                    "value": "A inserted",
+                    "detail": "Transaction still open",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "right",
+                "to": "top",
+                "start": 0.37,
+                "end": 0.58,
+                "tone": "warn",
+                "label": "B waits on the slot key",
+                "pending": "Trying the same slot",
+                "updates": {
+                  "right": {
+                    "label": "Request B",
+                    "value": "Waiting",
+                    "detail": "A is uncommitted",
+                    "tone": "warn"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.68,
+                "end": 0.94,
+                "tone": "good",
+                "label": "A commits · B gets no row",
+                "pending": "Rechecking the slot key",
+                "updates": {
+                  "top": {
+                    "label": "Slot bookings",
+                    "value": "1 booking",
+                    "detail": "Coach Maya · 6 PM",
+                    "tone": "good"
+                  },
+                  "right": {
+                    "label": "Request B",
+                    "value": "No row",
+                    "detail": "Do not confirm B",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ],
+            "signal": "Conflict target is the slot key"
+          }
+        },
+        {
+          "cues": [
+            "Use do nothing on that conflict and ask for a returned row.",
+            "With no row from the insert, report the slot as taken."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Insert returns a row",
+                "value": "Confirm booking",
+                "detail": "This request created the row",
+                "tone": "good"
+              },
+              {
+                "label": "Insert returns no row",
+                "value": "Slot taken",
+                "detail": "Choose another start time",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Scope",
+      "title": "Exact slots\nversus overlaps",
+      "takeaway": "A uniqueness rule checks equality of the key.",
+      "claims": [
+        "scope"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "This works for fixed slots with identical start times.",
+            "Overlapping sessions with different starts need another rule."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Fixed slots",
+                "value": "Equal start key",
+                "detail": "A unique key fits this rule",
+                "tone": "good"
+              },
+              {
+                "label": "Variable sessions",
+                "value": "Different starts",
+                "detail": "A separate overlap rule is needed",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "Can a second\nbooking slip in?",
+      "takeaway": "The database enforces the slot rule during insertion.",
+      "claims": [
+        "unique",
+        "return"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Both transactions saw an empty slot.",
+            "What stops the second booking from being confirmed?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both requests see zero bookings.",
+            "choices": [
+              "Rely on the earlier read",
+              "Enforce one booking per slot"
+            ]
+          },
+          "hold": 2.0
+        },
+        {
+          "cues": [
+            "Enforce uniqueness and check the insert result.",
+            "The earlier availability check cannot reserve the slot."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "Both requests see zero bookings.",
+            "choices": [
+              "Rely on the earlier read",
+              "Enforce one booking per slot"
+            ],
+            "answer": 1,
+            "explanation": "Only an inserted row earns a confirmation."
+          }
+        }
+      ]
+    }
+  ]
+}

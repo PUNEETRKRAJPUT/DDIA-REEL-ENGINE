@@ -1,0 +1,1 @@
+Editorial scenario: a tutoring platform sells seats on a calendar. A standard session consumes the entire coach slot. Model bookings as individual records with distinct IDs. Teach the missing slot rule before showing the conflict path. Keep the example separate from the existing inventory lost-update reel.

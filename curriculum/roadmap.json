@@ -3,7 +3,7 @@
   {"id": "payment-idempotency", "topic": "Ambiguous payment timeout and retry", "module": "Distributed failures"},
   {"id": "lost-update", "topic": "Lost update on an inventory row", "module": "Transactions"},
   {"id": "message-redelivery", "topic": "Redelivery after a committed reward", "module": "Event processing"},
-  {"id": "transaction-concurrency", "topic": "Why a transaction does not eliminate every concurrency bug", "module": "Transactions"},
+  {"id": "transaction-concurrency", "topic": "Why a transaction does not eliminate every concurrency bug", "module": "Transactions", "objective": "Trace two bookings that both read an empty slot at Read Committed and explain how a unique slot constraint prevents a duplicate booking."},
   {"id": "mvcc", "topic": "MVCC and older committed row versions", "module": "Transactions"},
   {"id": "write-skew", "topic": "Write skew across rows", "module": "Transactions"},
   {"id": "deadlocks", "topic": "Deadlocks and safe transaction retries", "module": "Transactions"},

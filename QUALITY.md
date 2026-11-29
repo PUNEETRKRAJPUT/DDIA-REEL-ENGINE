@@ -36,7 +36,7 @@ The v0.3 render used phrase timing and the placeholder eSpeak voice. Its checks 
 
 ## Credit protection
 
-budget.py is an offline reservation ledger, not an API client. Default pilot caps: $5 total, $1 per reel, $0.50 per call. Use a persistent local path such as private/ledger.sqlite. Reserve a conservative upper bound before each future call; leave unresolved reservations charged until reliable usage is available. No resets or automatic retries. Test concurrency, duplicate IDs, actual-usage overruns and restarts. Application limits alone cannot guarantee the provider's billing behavior; verify actual credit grant, project limit, pricing, maximum output tokens and key restrictions before enabling a paid call. No keys or private reference content in GitHub.
+The SQLite ledger caps authoring at $5 across the pilot, $1 per reel and $0.50 per request. A live request requires a fresh pricing and funding attestation, explicit activation and a reservation for the full model context and output limit. The client settles trusted usage and retains an unresolved reservation after ambiguity. Only connection failures before dispatch can retry. Verify provider billing controls independently. See [AUTHORING.md](AUTHORING.md).
 
 ## Ownership and release process
 

@@ -1,0 +1,1 @@
+At Read Committed, a plain SELECT can only see rows committed before that statement began. Two transactions can each read that a booking is absent before either inserts. Without a database uniqueness rule, inserts with distinct booking IDs can both commit despite sharing a slot key.

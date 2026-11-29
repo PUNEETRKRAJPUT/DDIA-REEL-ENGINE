@@ -45,6 +45,10 @@ Use your existing environment's Python in place of `.venv/bin/python` if applica
 
 Each render writes a package to `drafts/<episode-id>/`. It contains a 1080 × 1920 H.264/AAC MP4 at 30 FPS, a matching SRT, thumbnail, Instagram caption, sources and claims, learning objectives, quality report, and API cost report. The quality gate targets 60–180 seconds. Publishing is manual after listening and phone review.
 
+## Author with AI
+
+Run `python author.py plan` to find the next uncovered objective. [AUTHORING.md](AUTHORING.md) documents the separate generation, evidence review and render stages, including a full offline fixture and the gated pilot setup.
+
 ## Author an episode
 
 Start from either JSON in `episodes/` and use the [version 1 schema](episodes/episode.schema.json). Set a unique lowercase ID, title, objectives, assumptions, sources and claims. Each scene has a title, takeaway and beats. A beat joins its authored caption cues into a single narrated clip. Keep the caption breaks short and natural.

@@ -1,0 +1,17 @@
+{
+  "mode": "fixture",
+  "decision": "approved",
+  "reviewer": "ReelEngine source check (simulated independent approval for fixture)",
+  "spec_sha256": "e585065ef0e7dd28eb9b8bcc55ceeb85945281af88988324a4cf229183092fcf",
+  "evidence_sha256": "eb594ea990bf872760691b2b79448850dab722f3504e30f7ef7e5bcc05c0ee20",
+  "critique_sha256": "f97fc318914f2e04c53e21ad74eadf5326997c9fff3ad592961b9d2a203b1f67",
+  "claim_notes": {
+    "race": "PostgreSQL Read Committed starts each plain SELECT with a committed snapshot. Both depicted reads precede both inserts.",
+    "commits": "The two primary keys differ. In the depicted table without a unique slot key, there is no conflicting key for either insert.",
+    "unique": "The nondeferrable rule covers both non-null slot columns, with distinct booking IDs no longer enough to avoid the conflict.",
+    "wait": "The first transaction is open when the second reaches the unique index. The depicted commit causes the recheck to find a live conflict.",
+    "return": "The explicit slot conflict target skips this insert. RETURNING emits a row only for an inserted booking in this case.",
+    "scope": "Different start keys can coexist. The rule is confined to fixed, non-overlapping slots represented by equal keys."
+  },
+  "example_animation_and_quiz": "Both checks return zero before either insertion. The first run ends with two rows. The corrected run shows an uncommitted insertion, a competing insert waiting and the second request receiving no row after the commit. The quiz choice agrees with the stated database rule. This record is a demo fixture, not a human publication approval."
+}
