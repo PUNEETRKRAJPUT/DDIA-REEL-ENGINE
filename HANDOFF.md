@@ -24,3 +24,9 @@ Sampled rendered frames verified separate request and reply lanes, replica write
 Both packages are draft material with `publish_ready: false`. Complete phone playback, perceptual narration review and exact subtitle timing still need qualitative review. The current component library covers flows with up to three nodes, card comparisons and quizzes. Frame events are timed as fractions of their beat. Cue timing uses local recognition estimates and the assembled audio clock. Publishing remains manual.
 
 The previous v0.4 pilot package and voice comparisons remain local. See README.md to render, QUALITY.md for the release criteria, and ARCHITECTURE.md for how the components fit together.
+
+## Curriculum authoring update — ChatGPT
+
+Added original data-only episode specs 003 (lost update on a PostgreSQL inventory row) and 004 (RabbitMQ redelivery and transactional deduplication of a local reward). The new curriculum roadmap is in [curriculum/README.md](curriculum/README.md). The 14 chapter themes were checked against the supplied second-edition EPUB table of contents; protected text and the EPUB remain outside Git. Public primary sources are recorded in each spec.
+
+The new specs passed an independent JavaScript check of the current JSON Schema keywords and the cross-field rules in episode.py (IDs, claim/source links, quiz pairs, valid slots, nonoverlapping events). This session cannot execute the Mac renderer or reach GitHub over its local terminal, so the Python validator, layout checks and rendered outputs have not yet been tested for these two files. No engine code was changed; API expenditure was $0. Next local step: run the existing tests, then validate and render both new JSON episodes through reel.py, review outputs and report any layout or timing defects. Keep publication approval false until qualitative review.
