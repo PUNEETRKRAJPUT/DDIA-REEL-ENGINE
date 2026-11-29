@@ -1,5 +1,15 @@
 # ReelEngine handoff — 2026-11-29 (Asia/Kolkata)
 
+## ReelEngine Studio
+
+The local-first dashboard is running at [127.0.0.1:8765](http://127.0.0.1:8765/). Launch it with `python -m studio` from the existing engine environment after installing `requirements-studio.txt`. It shows the 15-lesson sprint, 14 proposed modules, eight current draft reels, and historical render packages. MVCC, Write Skew and Deadlocks are labeled as offline transaction drafts with their independent technical review records. The failed live MVCC attempt remains visible on Overview and API usage.
+
+Studio reads the curriculum, verified artifact hashes, existing review records, and authoritative ledger. Production invokes the existing Pillow engine with Heart at 0.98×. It validates or renders tracked production specs, with one local worker and a cancellable queue. Review records require separate technical and playback notes and apply to the exact package digest. Publishing is manual. The ledger showed five requests, $0.064589 settled, zero pending reservations and $4.935411 remaining under the $5 pilot cap. Studio made zero API requests.
+
+Browser checks played all eight current drafts with selectable English tracks. A dashboard-run Lost Update validation took 1.11 seconds and the local render took 40.54 seconds. Its 85.30-second export passed all eight media checks. The current output lives in `drafts/studio-production/lost-update/`. All 60 tests and five production layout validations passed. Tests exercised cross-origin writes, Host validation, safe media paths, byte ranges, the read-only ledger, queue cancellation, required review notes, and stale approval invalidation.
+
+The pinned Impeccable Codex skill was installed and used for source and rendered checks. The final desktop and phone-width scans reported only the bundled Inter font advisory. The 390 px browser checks found no page-wide horizontal overflow. [Studio operations](studio/README.md) and [design audit](studio/AUDIT.md) document setup, browser evidence and remaining limits. Screenshots are in `drafts/studio-audit/`. Offline drafts support playback and review in Studio. The production queue takes tracked specs from `episodes/`.
+
 ## Production motion and live authoring result
 
 Pillow is the permanent renderer. Its split-node routes now curve into the ports. Waits stop short of the destination and retain a pause marker. Separate waiting routes remain visible during a deadlock. Lost Update shows Worker B waiting with stock at 9, Worker A committing and releasing the lock, then Worker B resuming the same route and updating stock to 8. SQL dissolves into the diagram over 0.24 seconds inside the stage. Caption timing and emphasis use the existing frame clock. Quiz takeaways appear on reveal so the prediction hold does not give away the answer. The HyperFrames prototype stays in the isolated local comparison workspace.

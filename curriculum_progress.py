@@ -73,6 +73,13 @@ def current_milestones(reviews, slug, digest):
     return records
 
 
+def package_status(output, episode, reviews):
+    digest = verified_package(output, episode)
+    records = current_milestones(reviews, episode["id"], digest)
+    return {"status": records[-1]["stage"] if records else "rendered",
+            "package_sha256": digest, "milestones": records}
+
+
 def lesson_status(row, output, reviews):
     slug = row["id"]
     path = EPISODES / f"{slug}.json"
@@ -89,16 +96,11 @@ def lesson_status(row, output, reviews):
 
     result.update(status="spec validated", number=episode["number"])
     try:
-        digest = verified_package(output, episode)
+        return {**result, **package_status(output, episode, reviews)}
     except FileNotFoundError:
         return {**result, "detail": "Verified package is missing or incomplete"}
     except (OSError, ValueError) as exc:
         return {**result, "detail": str(exc)}
-
-    records = current_milestones(reviews, slug, digest)
-    return {**result, "status": records[-1]["stage"] if records else "rendered",
-            "package_sha256": digest, "milestones": records}
-
 
 def report(roadmap, output, reviews):
     lessons = [lesson_status(row, output, reviews) for row in roadmap]
@@ -106,7 +108,7 @@ def report(roadmap, output, reviews):
     return {"total": len(lessons), "counts": dict(counts), "lessons": lessons}
 
 
-def record_milestone(lesson, output, stage, note, url):
+def record_milestone(lesson, output, stage, note, url, *, episode=None, expected_digest=None):
     if not note.strip():
         raise ValueError("Provide a review note with --note")
     if stage == "published":
@@ -116,14 +118,19 @@ def record_milestone(lesson, output, stage, note, url):
     elif url:
         raise ValueError("--url is for a published milestone")
 
+    if episode is not None and episode["id"] != lesson["id"]:
+        raise ValueError("Episode does not match the lesson")
     output.mkdir(parents=True, exist_ok=True)
     path = output / "curriculum-reviews.json"
     with (output / ".curriculum-reviews.lock").open("a") as lock:
         flock(lock, LOCK_EX)
         reviews = read_reviews(path)
-        current = lesson_status(lesson, output, reviews)
+        current = (package_status(output, episode, reviews) if episode is not None
+                   else lesson_status(lesson, output, reviews))
         if "package_sha256" not in current:
             raise ValueError("A verified render is required before recording review")
+        if expected_digest is not None and current["package_sha256"] != expected_digest:
+            raise ValueError("The package changed. Open the current render before recording a milestone")
         records = current["milestones"]
         if len(records) == len(MILESTONES) or stage != MILESTONES[len(records)]:
             raise ValueError(f"Cannot mark {stage} from {current['status']}; follow milestone order")

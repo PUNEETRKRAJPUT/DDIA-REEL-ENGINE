@@ -2,6 +2,17 @@
 
 Local video production for backend engineers, especially in India. The lessons use original scenarios inspired by *Designing Data-Intensive Applications* and cite public technical references.
 
+## Open ReelEngine Studio
+
+With the existing engine environment active, install Studio's Python dependencies once and launch it with one command.
+
+```sh
+python -m pip install -r requirements-studio.txt
+python -m studio
+```
+
+Open [ReelEngine Studio on localhost](http://127.0.0.1:8765/). See [Studio setup and operations](studio/README.md) for the existing Kokoro environment, renderer controls, version selection, and review behavior.
+
 ## Render an episode
 
 Use Python 3.12, FFmpeg, whisper.cpp, and the local Kokoro and Whisper model files. If you already have the narration environment and models, install only `jsonschema==4.26.0` in that environment.
