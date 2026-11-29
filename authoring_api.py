@@ -14,6 +14,7 @@ from episode import nonfinite, spec_digest, unique_object
 MAX_ATTEMPTS = 3
 MAX_REQUEST_BYTES = 128_000
 MAX_RESPONSE_BYTES = 262_144
+PROJECT_ID = re.compile(r"proj_[a-zA-Z0-9_-]{1,100}")
 
 
 class AuthoringError(ValueError):
@@ -39,6 +40,7 @@ class Pricing:
     verified_on: date
     expires_on: date
     max_attempts: int = 2
+    project_id: str | None = None
 
     def check(self, today=None):
         today = today or date.today()
@@ -57,6 +59,9 @@ class Pricing:
             raise AuthoringError("Missing or invalid model limits, prices, funding or retry count")
         if self.maximum > min(REQUEST_CAP, self.funded_microdollars):
             raise AuthoringError("Maximum request estimate exceeds the funded per-request cap")
+        if self.project_id is not None and (
+                not isinstance(self.project_id, str) or not PROJECT_ID.fullmatch(self.project_id)):
+            raise AuthoringError("Invalid OpenAI project ID")
 
     def cost(self, input_tokens, output_tokens):
         # USD per million tokens is numerically equal to microdollars per token.
@@ -92,6 +97,7 @@ def load_pricing(path):
             Decimal(data["output_usd_per_million"]), data["max_output_tokens"],
             data["funded_microdollars"], date.fromisoformat(data["verified_on"]),
             date.fromisoformat(data["expires_on"]), data.get("max_attempts", 2),
+            data.get("project_id"),
         )
         pricing.check()
         return pricing
@@ -102,10 +108,11 @@ def load_pricing(path):
 class OpenAITransport:
     """One HTTPS POST per invocation. HTTP failures after dispatch are ambiguous."""
 
-    def __init__(self, key, *, activated=False):
+    def __init__(self, key, *, activated=False, project_id=None):
         if not activated or not key or not re.fullmatch(r"[!-~]+", key):
             raise AuthoringError("Live transport requires explicit activation and an API key")
         self.key = key
+        self.project_id = project_id
 
     def send(self, stage, body, request_id):
         connection = HTTPSConnection("api.openai.com", timeout=45)
@@ -114,10 +121,13 @@ class OpenAITransport:
                 connection.connect()
             except OSError as exc:
                 raise NotSent("Connection failed before dispatch") from exc
-            connection.request("POST", "/v1/responses", body=body, headers={
+            headers = {
                 "Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
                 "X-Client-Request-Id": request_id,
-            })
+            }
+            if self.project_id is not None:
+                headers["OpenAI-Project"] = self.project_id
+            connection.request("POST", "/v1/responses", body=body, headers=headers)
             response = connection.getresponse()
             if response.status != 200:
                 raise AuthoringError(f"Responses API returned HTTP {response.status}")
@@ -187,7 +197,10 @@ class BudgetedClient:
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         if len(body) > MAX_REQUEST_BYTES:
             raise AuthoringError("Authoring request exceeds the local size limit")
-        logical_id = spec_digest({"reel": reel_id, "stage": stage, "request": payload})
+        request_identity = {"reel": reel_id, "stage": stage, "request": payload}
+        if self.pricing.project_id is not None:
+            request_identity["project"] = self.pricing.project_id
+        logical_id = spec_digest(request_identity)
         for attempt in range(self.pricing.max_attempts):
             request_id = f"{logical_id}-{attempt + 1}"
             previous = self.ledger.result(request_id)

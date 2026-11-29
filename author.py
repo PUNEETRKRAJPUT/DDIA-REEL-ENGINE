@@ -4,12 +4,14 @@
 import argparse
 from datetime import date, timedelta
 from decimal import Decimal
+import getpass
 import os
 from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import warnings
 
 from authoring import (
     generation_prompt, load_evidence, next_lesson, read_json, read_text, require_review,
@@ -17,6 +19,7 @@ from authoring import (
 )
 from authoring_api import AuthoringError, BudgetedClient, OpenAITransport, Pricing, load_pricing
 from budget import Budget, BudgetError, REEL_CAP, REQUEST_CAP
+from credentials import load_api_key, store_project_key
 from curriculum_progress import ROADMAP, read_roadmap
 from episode import spec_digest
 from reel import write_json
@@ -62,10 +65,10 @@ def client_for(args):
     if args.context and not args.share_context:
         raise AuthoringError("Use --share-context to authorize sending the named local files")
     pricing = load_pricing(args.pricing)
-    transport = OpenAITransport(os.environ.get("OPENAI_API_KEY"), activated=args.activate_api)
     total = pricing.funded_microdollars
     ledger = Budget(LIVE_LEDGER, existing=True, total=total, per_reel=min(REEL_CAP, total),
                     per_call=min(REQUEST_CAP, total))
+    transport = OpenAITransport(load_api_key(), activated=args.activate_api, project_id=pricing.project_id)
     return "live", BudgetedClient(ledger, pricing, transport)
 
 
@@ -78,6 +81,16 @@ def initialize_ledger():
 
 
 def run(args):
+    if args.command == "store-key":
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                secret = getpass.getpass("ReelEngine project API key: ").strip().encode("utf-8")
+            except (EOFError, getpass.GetPassWarning) as exc:
+                raise AuthoringError("Key storage requires an interactive terminal with hidden input") from exc
+        store_project_key(secret)
+        print("Saved reelengine-local in macOS Keychain")
+        return
     if args.command == "init-ledger":
         if not args.confirm_new_pilot:
             raise AuthoringError("Confirm this is a new pilot with no prior spend")
@@ -160,6 +173,7 @@ def main():
     parser.add_argument("--workspace", type=Path, default=Path("drafts/authoring"))
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("plan")
+    subcommands.add_parser("store-key", help="save the project credential using hidden input on macOS")
     init = subcommands.add_parser("init-ledger")
     init.add_argument("--confirm-new-pilot", action="store_true")
     quote = subcommands.add_parser("quote", help="compute the upper cost bound without a request")

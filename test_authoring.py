@@ -19,6 +19,7 @@ from authoring_api import (
     AuthoringError, BudgetedClient, NotSent, OpenAITransport, Pricing, load_pricing,
 )
 from budget import Budget, BudgetError
+from credentials import load_api_key, store_project_key
 from curriculum_progress import ROADMAP, read_roadmap
 
 FIXTURE = Path(__file__).with_name("fixtures") / "authoring"
@@ -192,13 +193,27 @@ class ClientTests(TestCase):
             OpenAITransport("fixture-token")
         with patch("authoring_api.HTTPSConnection") as connection:
             connection.return_value.getresponse.return_value.status = 429
-            transport = OpenAITransport("fixture-token", activated=True)
-            client = BudgetedClient(self.ledger, self.pricing, transport)
+            pricing = replace(self.pricing, project_id="proj_fixture")
+            transport = OpenAITransport("fixture-token", activated=True, project_id=pricing.project_id)
+            client = BudgetedClient(self.ledger, pricing, transport)
             with self.assertRaisesRegex(BudgetError, "requires reconciliation"):
                 client.request("reel", "generate", self.prompt)
             self.assertEqual(connection.call_count, 1)
             self.assertEqual(connection.return_value.request.call_args.args[:2], ("POST", "/v1/responses"))
+            self.assertEqual(connection.return_value.request.call_args.kwargs["headers"]["OpenAI-Project"],
+                             "proj_fixture")
             self.assertEqual(self.ledger.spent_or_reserved(), 700)
+
+    def test_distinct_project_configuration_does_not_reuse_cached_response(self):
+        transport = FakeTransport(result(), result({"from": "second project"}))
+        for project in ("proj_first", "proj_second"):
+            pricing = replace(self.pricing, project_id=project)
+            document, receipt = BudgetedClient(self.ledger, pricing, transport).request(
+                "reel", "generate", self.prompt
+            )
+            self.assertFalse(receipt["cache_hit"])
+        self.assertEqual(document, {"from": "second project"})
+        self.assertNotEqual(transport.calls[0][2], transport.calls[1][2])
 
     def test_pricing_parsing_requires_verified_exact_values(self):
         path = self.path.with_suffix(".json")
@@ -214,6 +229,28 @@ class ClientTests(TestCase):
         path.write_text(json.dumps({**payload, "input_usd_per_million": 0.5}), encoding="utf-8")
         with self.assertRaises(AuthoringError):
             load_pricing(path)
+        path.write_text(json.dumps({**payload, "project_id": "proj_fake\nheader"}), encoding="utf-8")
+        with self.assertRaisesRegex(AuthoringError, "Invalid OpenAI project ID"):
+            load_pricing(path)
+
+
+class CredentialTests(TestCase):
+    def test_macos_does_not_fall_back_to_an_unrelated_environment_key(self):
+        with (patch("credentials.sys.platform", "darwin"),
+              patch.dict("credentials.os.environ", {"OPENAI_API_KEY": "other-environment-key"}),
+              patch("credentials.keychain_api_key", side_effect=ValueError("missing"))):
+            with self.assertRaisesRegex(ValueError, "missing"):
+                load_api_key()
+
+    def test_keychain_rejects_invalid_input_and_never_overwrites_existing_key(self):
+        with (patch("credentials.sys.platform", "darwin"),
+              patch("credentials.security_framework") as security):
+            with self.assertRaisesRegex(ValueError, "Expected a project API key"):
+                store_project_key(b"invalid")
+            security.assert_not_called()
+            security.return_value.SecKeychainAddGenericPassword.return_value = -25299
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                store_project_key(b"sk-proj-" + b"x" * 24)
 
 
 class WorkflowTests(TestCase):
