@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "id": "message-redelivery",
+  "number": 4,
+  "topic": "Message redelivery and deduplication",
+  "cover": "One event.\nTwo side effects?",
+  "objectives": [
+    "Trace redelivery when a consumer commits before losing its acknowledgment.",
+    "Distinguish delivery attempts from successful business effects.",
+    "Use a unique event ID and atomic database transaction to prevent repeated local effects."
+  ],
+  "prerequisites": [
+    "Message queues and consumers",
+    "Basic database transactions",
+    "Payment-idempotency episode recommended"
+  ],
+  "assumptions": [
+    "A RabbitMQ consumer uses manual acknowledgments; an unacknowledged delivery is requeued after connection loss.",
+    "The reward increment and processed-event record live in the same transactional database.",
+    "Event IDs are stable and unique for this consumer's operation. No external side effects are part of the transaction."
+  ],
+  "tradeoffs": [
+    "Durable deduplication consumes storage and needs a retention strategy compatible with replay.",
+    "Concurrent duplicates need a uniqueness constraint and transactional handling, not a check-then-insert race.",
+    "External side effects need their own idempotency or a recoverable protocol."
+  ],
+  "sources": {
+    "rabbit": {
+      "title": "RabbitMQ Reliability Guide",
+      "url": "https://www.rabbitmq.com/docs/reliability"
+    },
+    "acks": {
+      "title": "RabbitMQ Consumer Acknowledgements and Publisher Confirms",
+      "url": "https://www.rabbitmq.com/docs/confirms"
+    },
+    "insert": {
+      "title": "PostgreSQL: INSERT",
+      "url": "https://www.postgresql.org/docs/current/sql-insert.html"
+    },
+    "tx": {
+      "title": "PostgreSQL: Transactions",
+      "url": "https://www.postgresql.org/docs/current/tutorial-transactions.html"
+    }
+  },
+  "claims": {
+    "redelivery": {
+      "text": "A manually acknowledged delivery may be requeued and redelivered after connection loss if the broker did not receive the acknowledgment.",
+      "sources": [
+        "rabbit",
+        "acks"
+      ]
+    },
+    "duplicate": {
+      "text": "If the consumer has already committed a non-idempotent local side effect before redelivery, blindly applying the same change again can duplicate that effect.",
+      "sources": [
+        "rabbit",
+        "tx"
+      ]
+    },
+    "dedup": {
+      "text": "For a local transactional effect, a unique processed-event record and the effect can commit atomically; ON CONFLICT DO NOTHING with RETURNING can determine whether to apply the effect.",
+      "sources": [
+        "insert",
+        "tx"
+      ]
+    },
+    "ack": {
+      "text": "Acknowledge only after completing durable processing. A duplicate delivery whose committed result is already recorded can be acknowledged without repeating the effect.",
+      "sources": [
+        "rabbit",
+        "acks",
+        "tx"
+      ]
+    },
+    "limits": {
+      "text": "Deduplication state must cover potential retries and replays. A transaction in one database does not automatically make an external operation atomic.",
+      "sources": [
+        "rabbit",
+        "tx"
+      ]
+    }
+  },
+  "caption": "A consumer can commit successfully and still receive the same event again. Follow the lost acknowledgment and learn why transactional deduplication matters. Local DB effect example, not a universal exactly-once guarantee. #BackendEngineering #RabbitMQ #DistributedSystems",
+  "scenes": [
+    {
+      "label": "The symptom",
+      "title": "One event.\nTwo rewards.",
+      "takeaway": "One logical event should create one intended reward.",
+      "claims": [
+        "duplicate"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "An order completion earns one hundred loyalty points.",
+            "But a single event ends up crediting two hundred points."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Expected reward",
+                "value": "100 points",
+                "detail": "One order completion",
+                "tone": "good"
+              },
+              {
+                "label": "Actual reward",
+                "value": "200 points",
+                "detail": "Same event processed twice",
+                "tone": "error"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The commit",
+      "title": "The consumer\ndoes its job",
+      "takeaway": "Acknowledge only after completing durable processing.",
+      "claims": [
+        "ack"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The broker delivers event E seven to the consumer.",
+            "The consumer commits one hundred points in its database."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Consumer",
+                "value": "Waiting",
+                "detail": "No event yet",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Message broker",
+                "value": "E7 ready",
+                "detail": "Manual acknowledgment",
+                "tone": "info"
+              },
+              "right": {
+                "label": "Points database",
+                "value": "0 points",
+                "detail": "Before processing",
+                "tone": "neutral"
+              }
+            },
+            "signal": "One reward event",
+            "events": [
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.08,
+                "end": 0.4,
+                "tone": "info",
+                "label": "Deliver E7",
+                "updates": {
+                  "top": {
+                    "label": "Consumer",
+                    "value": "Processing E7",
+                    "detail": "Reward requested",
+                    "tone": "info"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.52,
+                "end": 0.88,
+                "tone": "good",
+                "label": "Commit reward",
+                "updates": {
+                  "right": {
+                    "label": "Points database",
+                    "value": "100 points",
+                    "detail": "Reward committed",
+                    "tone": "good"
+                  },
+                  "top": {
+                    "label": "Consumer",
+                    "value": "Committed",
+                    "detail": "Ack not sent yet",
+                    "tone": "good"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The failure",
+      "title": "The ack\nnever arrives",
+      "takeaway": "A lost acknowledgment does not undo a database commit.",
+      "claims": [
+        "redelivery"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The connection fails before the broker receives the ack.",
+            "The broker can redeliver the unacknowledged event."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Consumer",
+                "value": "Committed",
+                "detail": "Reward already saved",
+                "tone": "good"
+              },
+              "left": {
+                "label": "Message broker",
+                "value": "E7 unacked",
+                "detail": "Waiting for ack",
+                "tone": "warn"
+              },
+              "right": {
+                "label": "Points database",
+                "value": "100 points",
+                "detail": "Reward committed",
+                "tone": "good"
+              }
+            },
+            "signal": "The broker has not received an ack",
+            "events": [
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.1,
+                "end": 0.43,
+                "tone": "error",
+                "label": "Ack lost",
+                "drop": true,
+                "pending": "Sending ack"
+              },
+              {
+                "from": "left",
+                "to": "top",
+                "start": 0.54,
+                "end": 0.9,
+                "tone": "warn",
+                "label": "Redeliver E7",
+                "updates": {
+                  "top": {
+                    "label": "Consumer",
+                    "value": "E7 again",
+                    "detail": "Second delivery",
+                    "tone": "warn"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The duplicate",
+      "title": "Same event.\nAnother credit.",
+      "takeaway": "Redelivery is not permission to repeat a business effect.",
+      "claims": [
+        "duplicate"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "A naive consumer handles E seven like a fresh event.",
+            "It commits another hundred points. Now the balance is two hundred."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Consumer",
+                "value": "Processing E7",
+                "detail": "Second delivery",
+                "tone": "warn"
+              },
+              "left": {
+                "label": "Message broker",
+                "value": "E7 unacked",
+                "detail": "Waiting for ack",
+                "tone": "warn"
+              },
+              "right": {
+                "label": "Points database",
+                "value": "100 points",
+                "detail": "First reward committed",
+                "tone": "good"
+              }
+            },
+            "signal": "Same stable event ID",
+            "events": [
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.22,
+                "end": 0.72,
+                "tone": "error",
+                "label": "Apply duplicate reward",
+                "updates": {
+                  "right": {
+                    "label": "Points database",
+                    "value": "200 points",
+                    "detail": "Duplicate effect",
+                    "tone": "error"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The fix",
+      "title": "Record the ID\nwith the reward",
+      "takeaway": "Both the event marker and reward must commit together.",
+      "claims": [
+        "dedup"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "Keep a processed-events table with a unique event ID.",
+            "Insert the ID and update the reward in one transaction."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "Processed events",
+                "value": "Unique ID: E7",
+                "detail": "Record the operation",
+                "tone": "info"
+              },
+              {
+                "label": "Reward balance",
+                "value": "+100 points",
+                "detail": "Same database transaction",
+                "tone": "good"
+              }
+            ]
+          }
+        },
+        {
+          "cues": [
+            "On conflict, skip the reward if the ID is already committed.",
+            "Do not record the ID and change the balance separately."
+          ],
+          "visual": {
+            "type": "cards",
+            "cards": [
+              {
+                "label": "First delivery",
+                "value": "Insert succeeds",
+                "detail": "Apply the reward and commit",
+                "tone": "good"
+              },
+              {
+                "label": "Repeated delivery",
+                "value": "ID already exists",
+                "detail": "Skip the duplicate effect",
+                "tone": "warn"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "The retry",
+      "title": "Process once.\nAck the retry.",
+      "takeaway": "One durable effect, potentially multiple deliveries.",
+      "claims": [
+        "dedup",
+        "ack"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "When E seven returns, the stored ID identifies the duplicate.",
+            "Skip the reward and acknowledge after checking durable state."
+          ],
+          "visual": {
+            "type": "flow",
+            "nodes": {
+              "top": {
+                "label": "Consumer",
+                "value": "Retry E7",
+                "detail": "Check processed event",
+                "tone": "info"
+              },
+              "left": {
+                "label": "Message broker",
+                "value": "E7 unacked",
+                "detail": "Redelivery",
+                "tone": "warn"
+              },
+              "right": {
+                "label": "Points database",
+                "value": "100 points",
+                "detail": "E7 recorded",
+                "tone": "good"
+              }
+            },
+            "signal": "The first transaction is already committed",
+            "events": [
+              {
+                "from": "top",
+                "to": "right",
+                "start": 0.1,
+                "end": 0.39,
+                "tone": "info",
+                "label": "Check unique event ID",
+                "updates": {
+                  "top": {
+                    "label": "Consumer",
+                    "value": "Duplicate E7",
+                    "detail": "No new reward",
+                    "tone": "good"
+                  }
+                }
+              },
+              {
+                "from": "top",
+                "to": "left",
+                "start": 0.55,
+                "end": 0.9,
+                "tone": "good",
+                "label": "Acknowledge delivery",
+                "updates": {
+                  "left": {
+                    "label": "Message broker",
+                    "value": "E7 acked",
+                    "detail": "Delivery completed",
+                    "tone": "good"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "Predict",
+      "title": "Would you\ncredit again?",
+      "takeaway": "The local transaction protects the local effect.",
+      "claims": [
+        "dedup",
+        "limits"
+      ],
+      "beats": [
+        {
+          "cues": [
+            "The first commit succeeded, but the acknowledgment was lost.",
+            "What should the consumer do on the repeated delivery?"
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "The worker committed. Its ack was lost.",
+            "choices": [
+              "Apply the same credit again",
+              "Recognize the processed event"
+            ]
+          },
+          "hold": 2
+        },
+        {
+          "cues": [
+            "Recognize the recorded event and do not repeat the reward.",
+            "Keep IDs long enough for retries. External calls need protection too."
+          ],
+          "visual": {
+            "type": "quiz",
+            "prompt": "The worker committed. Its ack was lost.",
+            "choices": [
+              "Apply the same credit again",
+              "Recognize the processed event"
+            ],
+            "answer": 1,
+            "explanation": "The committed event ID identifies the prior effect."
+          }
+        }
+      ]
+    }
+  ]
+}
